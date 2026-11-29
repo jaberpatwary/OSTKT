@@ -192,7 +192,9 @@
   const laneLists = new Map();
   statuses.forEach((status) => {
     const lane = node('section', 'workspace-lane');
+    lane.dataset.status = status.id;
     lane.setAttribute('aria-labelledby', 'workspaceLane-' + status.id);
+    lane.setAttribute('aria-label', t(status.title) + ' items. Drop a card here to change its status.');
     const header = node('div', 'workspace-lane-head');
     const heading = node('h3', '', t(status.title));
     heading.id = 'workspaceLane-' + status.id;
@@ -372,6 +374,8 @@
   }
   function cardFor(record) {
     const card = node('article', 'workspace-work-card');
+    card.draggable = true;
+    card.dataset.workId = String(record.id);
     const overdue = isOverdue(record);
     const dueSoon = !overdue && !taskMode && record.sla_due_at && new Date(record.sla_due_at).getTime() < Date.now() + 4 * 60 * 60 * 1000 && record.status !== 'done' && !record.sla_paused;
     card.classList.toggle('is-overdue', overdue);
@@ -394,9 +398,11 @@
     const description = taskMode ? (record.description || '') : (record.problem || '');
     if (description) card.append(node('p', 'workspace-work-meta', description));
     const meta = node('div', 'workspace-work-meta');
-    meta.append(node('span', '', statusText(record.status)));
-    meta.append(node('span', '', t('priority') + ': ' + (record.priority || 'medium')));
-    meta.append(node('span', '', t('assignee') + ': ' + (record.assigned_to || (taskMode ? 'IT Team' : 'Unassigned'))));
+    const currentStatus = record.status || 'pending';
+    meta.append(node('span', 'workspace-status-badge status-' + currentStatus, statusText(currentStatus)));
+    const priority = String(record.priority || 'medium').toLowerCase();
+    meta.append(node('span', 'workspace-priority-badge priority-' + priority, t('priority') + ': ' + priority));
+    meta.append(node('span', 'workspace-assignee-chip', t('assignee') + ': ' + (record.assigned_to || (taskMode ? 'IT Team' : 'Unassigned'))));
     if (taskMode) {
       meta.append(node('span', '', t('givenBy') + ': ' + (record.created_by || 'Not recorded')));
       meta.append(node('span', '', t('due') + ': ' + (record.due_date || t('noDate'))));
@@ -418,6 +424,13 @@
     });
     const open = detailButton(record);
     actions.append(status, open); card.append(actions);
+    card.addEventListener('dragstart', (event) => {
+      if (event.target.closest('button, select, input, a')) { event.preventDefault(); return; }
+      card.classList.add('is-dragging');
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', String(record.id));
+    });
+    card.addEventListener('dragend', () => card.classList.remove('is-dragging'));
     return card;
   }
   function renderBoard(items) {
@@ -426,9 +439,42 @@
       const list = items.filter((record) => (record.status || 'pending') === status.id);
       lane.count.textContent = String(list.length);
       lane.list.replaceChildren(...list.map(cardFor));
-      if (!list.length) lane.list.append(node('p', 'workspace-work-meta', t(status.id === 'pending' ? 'noPending' : status.id === 'done' ? 'noDone' : 'noProgress')));
+      if (!list.length) {
+        const empty = node('div', 'workspace-empty-state');
+        empty.append(node('span', '', status.id === 'done' ? '✓' : '＋'));
+        empty.append(node('p', '', t(status.id === 'pending' ? 'noPending' : status.id === 'done' ? 'noDone' : 'noProgress')));
+        lane.list.append(empty);
+      }
     });
   }
+  board.querySelectorAll('.workspace-lane').forEach((lane) => {
+    lane.addEventListener('dragover', (event) => {
+      if (!event.dataTransfer?.types.includes('text/plain')) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      lane.classList.add('is-drop-target');
+    });
+    lane.addEventListener('dragleave', (event) => {
+      if (!lane.contains(event.relatedTarget)) lane.classList.remove('is-drop-target');
+    });
+    lane.addEventListener('drop', async (event) => {
+      event.preventDefault();
+      lane.classList.remove('is-drop-target');
+      const id = event.dataTransfer.getData('text/plain');
+      const record = records.get(id);
+      const nextStatus = lane.dataset.status;
+      if (!record || !nextStatus || (record.status || 'pending') === nextStatus) return;
+      const card = board.querySelector('[data-work-id="' + CSS.escape(id) + '"]');
+      if (card) card.classList.add('is-updating');
+      try {
+        await updateRecord(record, 'status', nextStatus);
+        $(ids.refresh).click();
+      } catch (error) {
+        if (card) card.classList.remove('is-updating');
+        showError(error.message);
+      }
+    });
+  });
   function enhanceRows(items) {
     items.forEach((record) => records.set(String(record.id), record));
     const rows = [...bodyRows.children];
@@ -460,7 +506,14 @@
   }
   window.addEventListener('workspace:data', (event) => {
     if (event.detail?.type !== kind) return;
+    tableViewport.classList.remove('workspace-loading');
+    tableViewport.setAttribute('aria-busy', 'false');
     enhanceRows(Array.isArray(event.detail.items) ? event.detail.items : []);
+  });
+  window.addEventListener('workspace:loading', (event) => {
+    if (event.detail?.type !== kind) return;
+    tableViewport.classList.toggle('workspace-loading', Boolean(event.detail.loading));
+    tableViewport.setAttribute('aria-busy', String(Boolean(event.detail.loading)));
   });
 
   function showError(message) {

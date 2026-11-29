@@ -25,6 +25,7 @@
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior:auto !important; transition-duration:.01ms !important; } }
   </style>
   <link rel="stylesheet" href="/experience.css?v=20261128-font-nav" />
+  <link rel="stylesheet" href="/workspace-design.css?v=20261129-visual-system" />
   <link rel="stylesheet" href="/admin-enhancements.css?v=20261129-workspace-v1" />
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-800">
@@ -223,6 +224,7 @@
     }
 
     async function loadTasks() {
+      window.dispatchEvent(new CustomEvent('workspace:loading', { detail: { type: 'task', loading: true } }));
       const button = $('taskAdminRefresh'); button.disabled = true; button.textContent = 'Loading…'; $('taskAdminError').classList.add('hidden');
       $('taskPrevPage').disabled = true; $('taskNextPage').disabled = true;
       try {
@@ -248,7 +250,10 @@
         renderTasks();
       } catch (error) {
         $('taskAdminError').textContent = error.message || 'Tasks could not be loaded.'; $('taskAdminError').classList.remove('hidden');
-      } finally { button.disabled = false; button.textContent = '↻ Refresh'; }
+      } finally {
+        window.dispatchEvent(new CustomEvent('workspace:loading', { detail: { type: 'task', loading: false } }));
+        button.disabled = false; button.textContent = '↻ Refresh';
+      }
     }
 
     $('taskSearch').addEventListener('input', () => {
@@ -317,7 +322,7 @@
     }
   })();
   </script>
-  <script src="/theme.js?v=security-rbac1"></script>
+  <script src="/theme.js?v=20261129-visual-v2"></script>
   <script src="/notifications.js?v=step2-alerts"></script>
   <script src="/work-activity.js?v=activity-step3"></script>
   <script src="/admin-enhancements.js?v=20261129-workspace-v1"></script>

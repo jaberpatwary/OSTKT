@@ -17,6 +17,7 @@
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
   </style>
   <link rel="stylesheet" href="/experience.css?v=20261128-font-nav" />
+  <link rel="stylesheet" href="/workspace-design.css?v=20261129-visual-system" />
   <link rel="stylesheet" href="/admin-enhancements.css?v=20261129-workspace-v1" />
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-800">
@@ -379,6 +380,7 @@
 
     async function loadTickets() {
       const sequence = ++requestSequence;
+      window.dispatchEvent(new CustomEvent('workspace:loading', { detail: { type: 'ticket', loading: true } }));
       refresh.disabled = true;
       refresh.textContent = 'লোড হচ্ছে…';
       $('ticketPrevPage').disabled = true;
@@ -431,6 +433,7 @@
         $('errorBox').classList.remove('hidden');
       } finally {
         if (sequence === requestSequence) {
+          window.dispatchEvent(new CustomEvent('workspace:loading', { detail: { type: 'ticket', loading: false } }));
           refresh.disabled = false;
           refresh.textContent = '↻ Refresh';
         }
@@ -592,7 +595,7 @@
     loadTickets();
   })();
   </script>
-  <script src="/theme.js?v=security-rbac1"></script>
+  <script src="/theme.js?v=20261129-visual-v2"></script>
   <script src="/notifications.js?v=step2-alerts"></script>
   <script src="/work-activity.js?v=activity-step3"></script>
   <script src="/admin-enhancements.js?v=20261129-workspace-v1"></script>

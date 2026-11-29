@@ -271,6 +271,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	site.StaticFile("/theme.css", "./static/theme.css")
 	site.StaticFile("/premium.css", "./static/premium.css")
 	site.StaticFile("/experience.css", "./static/experience.css")
+	site.StaticFile("/workspace-design.css", "./static/workspace-design.css")
 	site.StaticFile("/theme.js", "./static/theme.js")
 	site.StaticFile("/notifications.js", "./static/notifications.js")
 	site.StaticFile("/work-activity.js", "./static/work-activity.js")

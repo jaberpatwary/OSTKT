@@ -5,6 +5,18 @@
   const toggles = [...document.querySelectorAll('[data-theme-toggle]')];
   const isDark = () => root.classList.contains('dark');
 
+  function readPreference(key, fallback) {
+    try { return localStorage.getItem(key) || fallback; } catch (_) { return fallback; }
+  }
+  function writePreference(key, value) {
+    try { localStorage.setItem(key, value); } catch (_) { /* Storage may be disabled. */ }
+  }
+  function applyWorkspacePreferences() {
+    root.dataset.accent = readPreference('ost-accent', 'indigo');
+    root.classList.toggle('workspace-density-compact', readPreference('ost-density', 'comfortable') === 'compact');
+  }
+  applyWorkspacePreferences();
+
   const nativeFetch = window.fetch.bind(window);
   window.fetch = (resource, options = {}) => {
     const requestURL = new URL(resource instanceof Request ? resource.url : resource, location.href);
@@ -53,17 +65,88 @@
     });
     const nav = document.querySelector('main header nav, header nav');
     if (nav) {
-      const workspaceLink = document.createElement('a');
-      workspaceLink.href = '/workspace'; workspaceLink.textContent = 'Operations workspace';
-      workspaceLink.className = 'rounded-xl border border-teal-300 bg-teal-50/80 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100';
-      const securityLink = document.createElement('a');
-      securityLink.href = '/account/security'; securityLink.textContent = 'Account security';
-      securityLink.className = 'rounded-xl border border-slate-300 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100';
-      nav.append(workspaceLink, securityLink, button);
+      nav.append(button);
     }
     else {
       button.style.position = 'fixed'; button.style.top = '12px'; button.style.right = '12px'; button.style.zIndex = '10000';
       document.body.append(button);
     }
+
+    mountWorkspaceRail(data.user);
   }).catch(() => {});
+
+  function mountWorkspaceRail(user) {
+    if (document.getElementById('workspaceRail')) return;
+    const path = location.pathname.replace(/\/+$/, '') || '/';
+    const tasksOpen = location.search.includes('view=tasks');
+    const links = [
+      { href: '/dashboard', label: 'Dashboard', icon: '<path d="M3 3h7v7H3zM14 3h7v4h-7zM14 10h7v11h-7zM3 13h7v8H3z"/>' },
+      { href: '/?view=tasks', label: 'Tasks', icon: '<path d="m5 12 4 4L19 6"/><path d="M4 4h3m10 16h3"/>' },
+      { href: '/workspace', label: 'Operations', icon: '<path d="M3 20h18M5 20V8l7-5 7 5v12M9 20v-7h6v7"/>' },
+      { href: '/admin', label: 'Tickets', icon: '<path d="M4 5h16v14H4zM8 9h8M8 13h5"/><path d="M7 3v4m10-4v4"/>' },
+      { href: '/admin/tasks', label: 'Task admin', icon: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>' },
+      { href: '/admin/users', label: 'Users & roles', roles: ['admin'], icon: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0m2-9h4m-2-2v4"/>' },
+      { href: '/admin/audit', label: 'Audit history', roles: ['admin', 'manager'], icon: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/>' },
+      { href: '/account/security', label: 'Account security', icon: '<path d="M12 3 5 6v5c0 4.6 2.9 8.2 7 10 4.1-1.8 7-5.4 7-10V6z"/><path d="m9 12 2 2 4-4"/>' }
+    ];
+    const rail = document.createElement('aside');
+    rail.id = 'workspaceRail';
+    rail.className = 'workspace-rail';
+    rail.setAttribute('aria-label', 'Service Desk navigation');
+    rail.innerHTML = '<a class="workspace-rail-brand" href="/dashboard"><span class="workspace-brand-glyph" aria-hidden="true">SD</span><span><strong>Service Desk</strong><small>IT operations</small></span></a><div class="workspace-rail-section">WORKSPACE</div><nav class="workspace-rail-nav" aria-label="Workspace pages"></nav><div class="workspace-rail-spacer"></div><section class="workspace-rail-preferences" aria-label="Display preferences"><div class="workspace-rail-section">APPEARANCE</div><button id="workspaceTheme" class="workspace-density-button workspace-theme-button" type="button"></button><label class="workspace-preference-row"><span>Accent color</span><select id="workspaceAccent" aria-label="Accent color"><option value="indigo">Indigo</option><option value="teal">Teal</option><option value="ocean">Ocean</option><option value="violet">Violet</option></select></label><button id="workspaceDensity" class="workspace-density-button" type="button"></button><div class="workspace-user-chip"><span class="workspace-user-avatar" aria-hidden="true"></span><span class="workspace-user-copy"><strong></strong><small></small></span></div></section>';
+    const navList = rail.querySelector('.workspace-rail-nav');
+    links.forEach((item) => {
+      if (item.roles && !item.roles.includes(user.role)) return;
+      const link = document.createElement('a');
+      link.href = item.href;
+      link.className = 'workspace-rail-link';
+      link.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + item.icon + '</svg><span></span>';
+      link.querySelector('span').textContent = item.label;
+      const active = item.href === '/?view=tasks'
+        ? path === '/' && tasksOpen
+        : item.href === '/'
+          ? path === '/' && !tasksOpen
+        : path === item.href || (item.href === '/dashboard' && path === '/' && !tasksOpen);
+      if (active) { link.classList.add('is-active'); link.setAttribute('aria-current', 'page'); }
+      navList.append(link);
+    });
+    document.body.prepend(rail);
+    document.body.classList.add('workspace-app-shell');
+
+    const accent = rail.querySelector('#workspaceAccent');
+    accent.value = root.dataset.accent;
+    accent.addEventListener('change', () => {
+      root.dataset.accent = accent.value;
+      writePreference('ost-accent', accent.value);
+    });
+    const themeButton = rail.querySelector('#workspaceTheme');
+    const refreshThemeLabel = () => {
+      themeButton.textContent = isDark() ? '☀ Switch to light mode' : '☾ Switch to dark mode';
+      themeButton.setAttribute('aria-pressed', String(isDark()));
+    };
+    refreshThemeLabel();
+    themeButton.addEventListener('click', () => {
+      root.classList.toggle('dark');
+      writePreference(storageKey, isDark() ? 'dark' : 'light');
+      updateToggles();
+      refreshThemeLabel();
+    });
+    const density = rail.querySelector('#workspaceDensity');
+    const refreshDensityLabel = () => {
+      const compact = root.classList.contains('workspace-density-compact');
+      density.textContent = compact ? 'Use comfortable spacing' : 'Use compact spacing';
+      density.setAttribute('aria-pressed', String(compact));
+    };
+    refreshDensityLabel();
+    density.addEventListener('click', () => {
+      const compact = !root.classList.contains('workspace-density-compact');
+      root.classList.toggle('workspace-density-compact', compact);
+      writePreference('ost-density', compact ? 'compact' : 'comfortable');
+      refreshDensityLabel();
+    });
+    const displayName = user.display_name || user.username || 'Service Desk user';
+    rail.querySelector('.workspace-user-copy strong').textContent = displayName;
+    rail.querySelector('.workspace-user-copy small').textContent = (user.role || 'user').replaceAll('_', ' ');
+    rail.querySelector('.workspace-user-avatar').textContent = displayName.trim().split(/\s+/).slice(0, 2).map((part) => part[0] || '').join('').toUpperCase();
+  }
 })();

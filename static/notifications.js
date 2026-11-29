@@ -19,6 +19,9 @@
     .desk-notice-row{display:block;margin:4px 0;padding:12px;border:1px solid #293750;border-radius:13px;background:#151f33;color:inherit;text-decoration:none}
     .desk-notice-row:hover{border-color:#5572aa;background:#1a2942}
     .desk-notice-row.unread{border-left:3px solid #43d4ba}
+    .desk-notice-kind{display:inline-flex;align-items:center;margin-bottom:5px;border:1px solid #39506f;border-radius:999px;padding:2px 7px;color:#aebbd1;font-size:9px;font-weight:900;letter-spacing:.08em}
+    .desk-notice-kind.task{border-color:#315b65;background:#123641;color:#8de5df}
+    .desk-notice-kind.ticket{border-color:#424e79;background:#272d52;color:#c7c8ff}
     .desk-notice-title{font-size:13px;font-weight:800;line-height:1.45;color:#f1f5ff}
     .desk-notice-message{margin-top:4px;font-size:12px;line-height:1.45;color:#afbbd1;white-space:pre-wrap;overflow-wrap:anywhere}
     .desk-notice-meta{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:10px;color:#8493ad}
@@ -70,7 +73,9 @@
       const safeHref = href.origin === location.origin ? href.pathname + href.search : '/';
       const timestamp = item.created_at ? new Date(item.created_at).toLocaleString() : '';
       const severity = item.severity === 'urgent' ? ' · OVERDUE' : '';
+      const category = String(item.kind || '').startsWith('task_') ? 'task' : 'ticket';
       return `<a href="${escapeHTML(safeHref)}" class="desk-notice-row ${item.read_at ? '' : 'unread'}" data-notification-id="${Number(item.id)}" data-notification-link="${escapeHTML(safeHref)}">
+        <span class="desk-notice-kind ${category}">${category.toUpperCase()}</span>
         <div class="desk-notice-title">${escapeHTML(item.title)}${severity}</div>
         <div class="desk-notice-message">${escapeHTML(item.message)}</div>
         <div class="desk-notice-meta"><span>${escapeHTML(timestamp)}</span><span>${item.read_at ? 'Read' : 'Open'}</span></div>
@@ -125,6 +130,8 @@
   });
 
   load();
-  window.setInterval(load, 120000);
+  window.setInterval(load, 30000);
   window.addEventListener('focus', load);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+  window.addEventListener('work-notifications:refresh', load);
 })();

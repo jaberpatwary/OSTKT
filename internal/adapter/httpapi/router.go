@@ -75,6 +75,10 @@ type NotificationUseCase interface {
 	MarkAllRead(ctx context.Context, userID uint) error
 }
 
+type TaskEventNotifier interface {
+	NotifyTaskEvent(ctx context.Context, task domain.Task, event, detail string) error
+}
+
 type ActivityUseCase interface {
 	Record(ctx context.Context, actor domain.User, workType string, workID uint, kind, message string) (domain.WorkActivity, error)
 	List(ctx context.Context, workType string, workID uint, limit int) ([]domain.WorkActivity, error)
@@ -1292,6 +1296,16 @@ func (h *Handler) recordWorkActivity(c *gin.Context, workType string, workID uin
 	}
 }
 
+func (h *Handler) notifyTaskEvent(ctx context.Context, task domain.Task, event, detail string) {
+	notifier, ok := h.notifications.(TaskEventNotifier)
+	if !ok {
+		return
+	}
+	if err := notifier.NotifyTaskEvent(ctx, task, event, detail); err != nil {
+		log.Printf("could not create task notification for task %d event %s: %v", task.ID, event, err)
+	}
+}
+
 func (h *Handler) listWorkAttachments(c *gin.Context) {
 	workID, ok := h.resolveWorkID(c)
 	if !ok {
@@ -2286,6 +2300,7 @@ func (h *Handler) assistantTaskChat(c *gin.Context) {
 		return
 	}
 	h.recordWorkActivity(c, "task", task.ID, "created", "Task created: "+task.Title)
+	h.notifyTaskEvent(c.Request.Context(), task, "created", task.Title+" · Given by: "+task.CreatedBy+" · Assigned to: "+task.AssignedTo)
 	reply := fmt.Sprintf("Task TSK-%06d created.", task.ID)
 	if task.AssignedTo != "" {
 		reply += " Assigned to " + task.AssignedTo + "."
@@ -2845,6 +2860,7 @@ func (h *Handler) createTask(c *gin.Context) {
 		return
 	}
 	h.recordWorkActivity(c, "task", task.ID, "created", "Task created: "+task.Title)
+	h.notifyTaskEvent(c.Request.Context(), task, "created", task.Title+" · Given by: "+task.CreatedBy+" · Assigned to: "+task.AssignedTo)
 	c.JSON(http.StatusCreated, gin.H{"task": toTaskView(task)})
 }
 
@@ -2895,6 +2911,7 @@ func (h *Handler) updateTask(c *gin.Context) {
 	} else {
 		if previous.Status != task.Status {
 			h.recordWorkActivity(c, "task", task.ID, "status_changed", fmt.Sprintf("Status changed: %s → %s", previous.Status, task.Status))
+			h.notifyTaskEvent(c.Request.Context(), task, "status_changed", fmt.Sprintf("%s · Status: %s → %s", task.Title, previous.Status, task.Status))
 		}
 		if previous.AssignedTo != task.AssignedTo {
 			oldAssignee, newAssignee := previous.AssignedTo, task.AssignedTo
@@ -2905,6 +2922,7 @@ func (h *Handler) updateTask(c *gin.Context) {
 				newAssignee = usecase.DefaultTaskAssignee
 			}
 			h.recordWorkActivity(c, "task", task.ID, "assignee_changed", fmt.Sprintf("Assignee changed: %s → %s", oldAssignee, newAssignee))
+			h.notifyTaskEvent(c.Request.Context(), task, "assigned", fmt.Sprintf("%s · Assigned to: %s (was %s)", task.Title, newAssignee, oldAssignee))
 		}
 		if previous.Priority != task.Priority {
 			h.recordWorkActivity(c, "task", task.ID, "priority_changed", fmt.Sprintf("Priority changed: %s → %s", previous.Priority, task.Priority))

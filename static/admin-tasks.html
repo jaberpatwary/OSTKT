@@ -205,6 +205,7 @@
             const changes = { description: display.description, assigned_to: owner.value, status: taskStatus.value };
             const result = await getJSON('/api/tasks/' + encodeURIComponent(task.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) });
             if (!result.ok) throw new Error(result.data.error || 'Task update failed.');
+            window.dispatchEvent(new Event('work-notifications:refresh'));
             await loadTasks();
           } catch (error) {
             save.disabled = false; save.textContent = 'Retry'; $('taskAdminError').textContent = error.message || 'Task update failed.'; $('taskAdminError').classList.remove('hidden');
@@ -323,7 +324,7 @@
   })();
   </script>
   <script src="/theme.js?v=20261129-visual-v2"></script>
-  <script src="/notifications.js?v=step2-alerts"></script>
+  <script src="/notifications.js?v=task-events-v1"></script>
   <script src="/work-activity.js?v=activity-step3"></script>
   <script src="/admin-enhancements.js?v=20261129-workspace-v1"></script>
 </body>

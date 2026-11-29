@@ -115,6 +115,10 @@ func (s *TaskService) List(ctx context.Context, filter domain.TaskFilter) ([]dom
 	return s.repository.List(ctx, filter)
 }
 
+func (s *TaskService) Get(ctx context.Context, id uint) (domain.Task, error) {
+	return s.repository.Get(ctx, id)
+}
+
 func (s *TaskService) Update(ctx context.Context, id uint, input UpdateTaskInput) (domain.Task, error) {
 	changes := make(map[string]any)
 	if input.Title != nil {

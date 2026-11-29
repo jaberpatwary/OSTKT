@@ -159,6 +159,63 @@ func (s *NotificationService) Scan(ctx context.Context) error {
 	return nil
 }
 
+// NotifyTaskEvent creates an immediate, deduplicated notification for task
+// creation, assignment, and status changes. Due-date reminders are generated
+// separately by Scan.
+func (s *NotificationService) NotifyTaskEvent(ctx context.Context, task domain.Task, event, detail string) error {
+	if s.users == nil || s.repository == nil || task.ID == 0 {
+		return nil
+	}
+	var label string
+	switch event {
+	case "created":
+		label = "created"
+	case "assigned":
+		label = "assignment changed"
+	case "status_changed":
+		label = "status changed"
+	default:
+		return nil
+	}
+	users, err := s.users.ListUsers(ctx)
+	if err != nil {
+		return err
+	}
+	activeUsers := make([]domain.User, 0, len(users))
+	for _, user := range users {
+		if user.Active {
+			activeUsers = append(activeUsers, user)
+		}
+	}
+	recipients := taskNotificationRecipients(activeUsers, task)
+	if len(recipients) == 0 {
+		return nil
+	}
+	version := task.UpdatedAt
+	if event == "created" || version.IsZero() {
+		version = task.CreatedAt
+	}
+	if version.IsZero() {
+		version = s.clock()
+	}
+	detail = strings.TrimSpace(detail)
+	if detail == "" {
+		detail = strings.TrimSpace(task.Title)
+	}
+	if len([]rune(detail)) > 1800 {
+		detail = string([]rune(detail)[:1800])
+	}
+	input := domain.NotificationInput{
+		EventKey: fmt.Sprintf("task:%d:event:%s:%s", task.ID, event, version.UTC().Format(time.RFC3339Nano)),
+		Kind:     "task_" + event,
+		Severity: "info",
+		Title:    fmt.Sprintf("Task %s · TSK-%06d", label, task.ID),
+		Message:  detail,
+		Link:     "/?view=tasks",
+	}
+	return s.repository.CreateForUsers(ctx, recipients, input)
+}
+
 func attentionKind(now, dueAt time.Time, window time.Duration) (kind, severity string) {
 	if !dueAt.After(now) {
 		return "overdue", "urgent"
@@ -196,6 +253,29 @@ func notificationRecipients(users []domain.User, assignee string) []uint {
 		}
 	}
 	return userIDs
+}
+
+func taskNotificationRecipients(users []domain.User, task domain.Task) []uint {
+	selected := make(map[uint]struct{})
+	for _, userID := range notificationRecipients(users, task.AssignedTo) {
+		selected[userID] = struct{}{}
+	}
+	creator := normalizeAssignedUser(task.CreatedBy)
+	if creator != "" {
+		for _, user := range users {
+			if (user.Role == RoleAdmin || user.Role == RoleManager || user.Role == RoleAgent) &&
+				(creator == normalizeAssignedUser(user.DisplayName) || creator == normalizeAssignedUser(user.Username)) {
+				selected[user.ID] = struct{}{}
+			}
+		}
+	}
+	result := make([]uint, 0, len(selected))
+	for _, user := range users {
+		if _, ok := selected[user.ID]; ok {
+			result = append(result, user.ID)
+		}
+	}
+	return result
 }
 
 func normalizeAssignedUser(value string) string {

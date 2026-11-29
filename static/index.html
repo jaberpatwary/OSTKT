@@ -1029,6 +1029,7 @@
         if (assistantVoiceMode) await speakAssistantReply(reply);
         else if (assistantVoiceReplies) speakAssistantReply(reply);
         if (data.created && data.task && taskMode) {
+          window.dispatchEvent(new Event('work-notifications:refresh'));
           assistantVoiceMode = false;
           el.assistantMic.textContent = '🎙️';
           appendAssistantTask(data.task);
@@ -2498,6 +2499,7 @@
         if (!ok) throw new Error(data.error || 'Task could not be updated.');
         const index = taskEntries.findIndex((task) => task.id === id);
         if (index >= 0 && data.task) taskEntries[index] = data.task;
+        window.dispatchEvent(new Event('work-notifications:refresh'));
         renderTaskBoard();
         showToast('Task updated.', 'info');
       } catch (error) {
@@ -2522,6 +2524,7 @@
         const url = editing ? `/api/tasks/${editingTaskId}` : '/api/tasks';
         const { ok, data } = await api(url, { method: editing ? 'PATCH' : 'POST', body: JSON.stringify(payload) });
         if (!ok) throw new Error(data.error || 'Task could not be saved.');
+        if (!editing) window.dispatchEvent(new Event('work-notifications:refresh'));
         const nextCreatedBy = editing ? '' : (data.task?.created_by || signedInCreatorName || payload.created_by);
         const nextAssignee = editing ? '' : payload.assigned_to;
         resetTaskForm();
@@ -2724,7 +2727,7 @@
   })();
   </script>
   <script src="/theme.js?v=20261129-visual-v2"></script>
-  <script src="/notifications.js?v=step2-alerts"></script>
+  <script src="/notifications.js?v=task-events-v1"></script>
   <script src="/work-activity.js?v=activity-step3"></script>
 </body>
 </html>

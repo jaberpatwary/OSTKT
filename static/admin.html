@@ -483,6 +483,7 @@
       try {
         const result = await getJSON('/api/tickets/' + encodeURIComponent(ticket.id) + '/done', { method: 'POST' });
         if (!result.ok) throw new Error(result.data.error || 'টিকিট আপডেট করা যায়নি।');
+        window.dispatchEvent(new Event('work-notifications:refresh'));
         await loadTickets();
       } catch (error) {
         button.disabled = false;
@@ -503,6 +504,7 @@
           body: JSON.stringify({ assignee: assignee })
         });
         if (!result.ok) throw new Error(result.data.error || 'Assignee update failed.');
+        window.dispatchEvent(new Event('work-notifications:refresh'));
         await loadTickets();
       } catch (error) {
         button.disabled = false;
@@ -556,6 +558,7 @@
           body: JSON.stringify({ status: selected })
         });
         if (!result.ok) throw new Error(result.data.error || 'Status update failed.');
+        window.dispatchEvent(new Event('work-notifications:refresh'));
         await loadTickets();
       } catch (error) {
         select.disabled = false;

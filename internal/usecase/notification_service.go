@@ -216,6 +216,62 @@ func (s *NotificationService) NotifyTaskEvent(ctx context.Context, task domain.T
 	return s.repository.CreateForUsers(ctx, recipients, input)
 }
 
+// NotifyTicketEvent sends immediate ticket creation, assignment, and status
+// alerts to the active assignee and the administrators responsible for triage.
+func (s *NotificationService) NotifyTicketEvent(ctx context.Context, ticket domain.Ticket, event, detail string) error {
+	if s.users == nil || s.repository == nil || ticket.ID == 0 {
+		return nil
+	}
+	var label string
+	switch event {
+	case "created":
+		label = "created"
+	case "assigned":
+		label = "assignment changed"
+	case "status_changed":
+		label = "status changed"
+	default:
+		return nil
+	}
+	users, err := s.users.ListUsers(ctx)
+	if err != nil {
+		return err
+	}
+	activeUsers := make([]domain.User, 0, len(users))
+	for _, user := range users {
+		if user.Active {
+			activeUsers = append(activeUsers, user)
+		}
+	}
+	recipients := ticketNotificationRecipients(activeUsers, ticket)
+	if len(recipients) == 0 {
+		return nil
+	}
+	version := ticket.UpdatedAt
+	if event == "created" || version.IsZero() {
+		version = ticket.CreatedAt
+	}
+	if version.IsZero() || event != "created" {
+		version = s.clock()
+	}
+	detail = strings.TrimSpace(detail)
+	if detail == "" {
+		detail = strings.TrimSpace(ticket.EmployeeName + ": " + ticket.Problem)
+	}
+	if len([]rune(detail)) > 1800 {
+		detail = string([]rune(detail)[:1800])
+	}
+	input := domain.NotificationInput{
+		EventKey: fmt.Sprintf("ticket:%d:event:%s:%s", ticket.ID, event, version.UTC().Format(time.RFC3339Nano)),
+		Kind:     "ticket_" + event,
+		Severity: "info",
+		Title:    fmt.Sprintf("Ticket %s · %s", label, ticket.TicketNumber),
+		Message:  detail,
+		Link:     "/admin",
+	}
+	return s.repository.CreateForUsers(ctx, recipients, input)
+}
+
 func attentionKind(now, dueAt time.Time, window time.Duration) (kind, severity string) {
 	if !dueAt.After(now) {
 		return "overdue", "urgent"
@@ -256,11 +312,26 @@ func notificationRecipients(users []domain.User, assignee string) []uint {
 }
 
 func taskNotificationRecipients(users []domain.User, task domain.Task) []uint {
+	return workNotificationRecipients(users, task.AssignedTo, task.CreatedBy)
+}
+
+func ticketNotificationRecipients(users []domain.User, ticket domain.Ticket) []uint {
+	return workNotificationRecipients(users, ticket.AssignedTo, ticket.CreatedBy)
+}
+
+func workNotificationRecipients(users []domain.User, assignee, creatorName string) []uint {
+	assignee = normalizeAssignedUser(assignee)
 	selected := make(map[uint]struct{})
-	for _, userID := range notificationRecipients(users, task.AssignedTo) {
-		selected[userID] = struct{}{}
+	for _, user := range users {
+		if user.Role == RoleAdmin || user.Role == RoleManager {
+			selected[user.ID] = struct{}{}
+		}
+		if user.Role == RoleAgent && assignee != "" &&
+			(assignee == normalizeAssignedUser(user.DisplayName) || assignee == normalizeAssignedUser(user.Username)) {
+			selected[user.ID] = struct{}{}
+		}
 	}
-	creator := normalizeAssignedUser(task.CreatedBy)
+	creator := normalizeAssignedUser(creatorName)
 	if creator != "" {
 		for _, user := range users {
 			if (user.Role == RoleAdmin || user.Role == RoleManager || user.Role == RoleAgent) &&

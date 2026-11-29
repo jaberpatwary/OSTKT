@@ -79,6 +79,10 @@ type TaskEventNotifier interface {
 	NotifyTaskEvent(ctx context.Context, task domain.Task, event, detail string) error
 }
 
+type TicketEventNotifier interface {
+	NotifyTicketEvent(ctx context.Context, ticket domain.Ticket, event, detail string) error
+}
+
 type ActivityUseCase interface {
 	Record(ctx context.Context, actor domain.User, workType string, workID uint, kind, message string) (domain.WorkActivity, error)
 	List(ctx context.Context, workType string, workID uint, limit int) ([]domain.WorkActivity, error)
@@ -488,6 +492,7 @@ func (h *Handler) inboundEmail(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "ticket was created but email receipt could not be finalized"})
 		return
 	}
+	h.notifyTicketEvent(c.Request.Context(), ticket, "created", ticket.EmployeeName+": "+ticket.Problem+" · Assigned to: "+ticket.AssignedTo)
 	c.JSON(http.StatusCreated, gin.H{"ok": true, "duplicate": false, "ticket": toView(ticket, false)})
 }
 
@@ -1303,6 +1308,16 @@ func (h *Handler) notifyTaskEvent(ctx context.Context, task domain.Task, event, 
 	}
 	if err := notifier.NotifyTaskEvent(ctx, task, event, detail); err != nil {
 		log.Printf("could not create task notification for task %d event %s: %v", task.ID, event, err)
+	}
+}
+
+func (h *Handler) notifyTicketEvent(ctx context.Context, ticket domain.Ticket, event, detail string) {
+	notifier, ok := h.notifications.(TicketEventNotifier)
+	if !ok {
+		return
+	}
+	if err := notifier.NotifyTicketEvent(ctx, ticket, event, detail); err != nil {
+		log.Printf("could not create ticket notification for ticket %d event %s: %v", ticket.ID, event, err)
 	}
 }
 
@@ -2160,6 +2175,7 @@ func (h *Handler) assistantChat(c *gin.Context) {
 	if ticket.AssignedTo != "" {
 		reply += " Assignee: " + ticket.AssignedTo + "."
 	}
+	h.notifyTicketEvent(c.Request.Context(), ticket, "created", ticket.EmployeeName+": "+ticket.Problem+" · Assigned to: "+ticket.AssignedTo)
 	c.JSON(http.StatusCreated, gin.H{"reply": reply, "ticket": toView(ticket, emailQueued), "created": true})
 }
 
@@ -2370,6 +2386,9 @@ func (h *Handler) setTicketStatus(c *gin.Context) {
 		if previousErr == nil && previous.Status != ticket.Status {
 			h.recordWorkActivity(c, "ticket", ticket.ID, "status_changed", fmt.Sprintf("Status changed: %s → %s", previous.Status, ticket.Status))
 		}
+		if previousErr == nil && previous.Status != ticket.Status {
+			h.notifyTicketEvent(c.Request.Context(), ticket, "status_changed", fmt.Sprintf("%s · Status: %s → %s", ticket.EmployeeName, previous.Status, ticket.Status))
+		}
 		c.JSON(http.StatusOK, toView(ticket, emailQueued))
 	case usecase.ErrInvalidStatus:
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -2401,6 +2420,16 @@ func (h *Handler) assignTicket(c *gin.Context) {
 				newAssignee = "Unassigned"
 			}
 			h.recordWorkActivity(c, "ticket", ticket.ID, "assignee_changed", fmt.Sprintf("Assignee changed: %s → %s", oldAssignee, newAssignee))
+		}
+		if previousErr == nil && previous.AssignedTo != ticket.AssignedTo {
+			oldAssignee, newAssignee := strings.TrimSpace(previous.AssignedTo), strings.TrimSpace(ticket.AssignedTo)
+			if oldAssignee == "" {
+				oldAssignee = "Unassigned"
+			}
+			if newAssignee == "" {
+				newAssignee = "Unassigned"
+			}
+			h.notifyTicketEvent(c.Request.Context(), ticket, "assigned", fmt.Sprintf("%s · Assigned to: %s (was %s)", ticket.EmployeeName, newAssignee, oldAssignee))
 		}
 		c.JSON(http.StatusOK, toView(ticket, false))
 	case usecase.ErrAssigneeTooLong:
@@ -2530,6 +2559,7 @@ func (h *Handler) markDone(c *gin.Context) {
 		return
 	}
 	h.recordWorkActivity(c, "ticket", result.Ticket.ID, "status_changed", "Status changed to done")
+	h.notifyTicketEvent(c.Request.Context(), result.Ticket, "status_changed", result.Ticket.EmployeeName+" · Status changed to done")
 	c.JSON(http.StatusOK, gin.H{
 		"message": "ticket completed", "already_done": false,
 		"ticket": toView(result.Ticket, result.EmailQueued),

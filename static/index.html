@@ -1039,6 +1039,7 @@
           loadTaskBoard();
           el.assistantStatus.textContent = 'Task created · keep chatting to add another task.';
         } else if (data.created && data.ticket && !taskMode) {
+          window.dispatchEvent(new Event('work-notifications:refresh'));
           assistantVoiceMode = false;
           el.assistantMic.textContent = '🎙️';
           appendAssistantTicket(data.ticket);
@@ -1917,7 +1918,7 @@
             assigned_to: el.assignedToInput.value.trim(),
           }),
         });
-        if (code === 201) { showResult(data); loadPending(); loadDashboard(); return; }
+        if (code === 201) { window.dispatchEvent(new Event('work-notifications:refresh')); showResult(data); loadPending(); loadDashboard(); return; }
 
         if (code === 409 && Array.isArray(data.matches)) {
           // একই নামে একাধিক — তালিকা দেখিয়ে বাছতে দাও

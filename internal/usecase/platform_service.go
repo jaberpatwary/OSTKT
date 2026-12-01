@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"ticket-system/internal/domain"
@@ -11,10 +12,17 @@ import (
 
 var ErrInvalidPlatformInput = errors.New("invalid operations workspace input")
 
-type PlatformService struct{ repository domain.PlatformRepository }
+type PlatformService struct {
+	repository domain.PlatformRepository
+	location   *time.Location
+}
 
-func NewPlatformService(repository domain.PlatformRepository) *PlatformService {
-	return &PlatformService{repository: repository}
+func NewPlatformService(repository domain.PlatformRepository, locations ...*time.Location) *PlatformService {
+	location := time.Local
+	if len(locations) > 0 && locations[0] != nil {
+		location = locations[0]
+	}
+	return &PlatformService{repository: repository, location: location}
 }
 
 func (s *PlatformService) Services(ctx context.Context, includeInactive bool) ([]domain.ServiceCatalogItem, error) {
@@ -94,6 +102,114 @@ func (s *PlatformService) SaveAsset(ctx context.Context, item domain.Asset) (dom
 		item.AssignedEmployeeID, item.AssignedEmployeeName = "", ""
 	}
 	return s.repository.SaveAsset(ctx, item)
+}
+
+var inventoryCategories = map[string]bool{
+	"laptop": true, "keyboard": true, "mouse": true,
+	"headphone": true, "webcam": true, "monitor": true,
+	"pc": true, "ssd": true, "hdd": true, "other": true,
+}
+
+func (s *PlatformService) InventoryOverview(ctx context.Context, search, category string) (domain.InventoryOverview, error) {
+	if runeCount(search) > 200 {
+		search = string([]rune(search)[:200])
+	}
+	category = strings.ToLower(strings.TrimSpace(category))
+	if category != "" && !inventoryCategories[category] {
+		return domain.InventoryOverview{}, ErrInvalidPlatformInput
+	}
+	today := time.Now().In(s.location).Format("2006-01-02")
+	return s.repository.InventoryOverview(ctx, search, category, today)
+}
+
+func (s *PlatformService) InventorySummary(ctx context.Context) (domain.InventorySummary, error) {
+	today := time.Now().In(s.location).Format("2006-01-02")
+	return s.repository.InventorySummary(ctx, today)
+}
+
+func (s *PlatformService) CreateInventoryItem(ctx context.Context, item domain.InventoryItem, actor string) (domain.InventoryItem, error) {
+	item.Name = cleanField(item.Name)
+	item.Category = strings.ToLower(cleanField(item.Category))
+	item.Manufacturer = cleanField(item.Manufacturer)
+	item.Model = cleanField(item.Model)
+	item.SKU = strings.ToUpper(cleanField(item.SKU))
+	item.AssetTag = strings.ToUpper(cleanField(item.AssetTag))
+	item.SerialNumber = strings.ToUpper(cleanField(item.SerialNumber))
+	item.Notes = strings.TrimSpace(item.Notes)
+	item.Active = true
+	if !inventoryCategories[item.Category] || item.Name == "" || runeCount(item.Name) > 160 || runeCount(item.Category) > 40 || runeCount(item.Manufacturer) > 100 || runeCount(item.Model) > 100 || runeCount(item.SKU) > 60 || runeCount(item.AssetTag) > 60 || runeCount(item.SerialNumber) > 120 || runeCount(item.Notes) > 2000 {
+		return domain.InventoryItem{}, ErrInvalidPlatformInput
+	}
+	if item.TotalQuantity < 1 || item.TotalQuantity > 1000000 || item.MinimumStock < 0 || item.MinimumStock > 1000000 {
+		return domain.InventoryItem{}, ErrInvalidPlatformInput
+	}
+	if domain.IsSerializedInventoryCategory(item.Category) {
+		if item.AssetTag == "" || item.TotalQuantity != 1 {
+			return domain.InventoryItem{}, ErrInvalidPlatformInput
+		}
+		item.IsSerialized = true
+		// Laptops and desktop PCs are tracked one tagged device at a time.
+		item.MinimumStock = 0
+	} else {
+		item.IsSerialized = false
+		item.AssetTag = ""
+		item.SerialNumber = ""
+	}
+	if runeCount(actor) > 160 {
+		actor = string([]rune(actor)[:160])
+	}
+	return s.repository.CreateInventoryItem(ctx, item, cleanField(actor))
+}
+
+func (s *PlatformService) ArchiveInventoryItem(ctx context.Context, itemID uint, actor string) (domain.InventoryItem, error) {
+	if itemID == 0 {
+		return domain.InventoryItem{}, ErrInvalidPlatformInput
+	}
+	if runeCount(actor) > 160 {
+		actor = string([]rune(actor)[:160])
+	}
+	return s.repository.ArchiveInventoryItem(ctx, itemID, cleanField(actor))
+}
+
+func (s *PlatformService) AddInventoryStock(ctx context.Context, itemID uint, quantity int, actor, notes string) (domain.InventoryItem, error) {
+	if itemID == 0 || quantity < 1 || quantity > 1000000 || runeCount(notes) > 1000 {
+		return domain.InventoryItem{}, ErrInvalidPlatformInput
+	}
+	if runeCount(actor) > 160 {
+		actor = string([]rune(actor)[:160])
+	}
+	return s.repository.AddInventoryStock(ctx, itemID, quantity, cleanField(actor), strings.TrimSpace(notes))
+}
+
+func (s *PlatformService) IssueInventory(ctx context.Context, issue domain.InventoryIssue, actor string) (domain.InventoryIssue, error) {
+	issue.EmployeeName = cleanField(issue.EmployeeName)
+	issue.EmployeeID = cleanField(issue.EmployeeID)
+	issue.Department = cleanField(issue.Department)
+	issue.AssignmentType = strings.ToLower(strings.TrimSpace(issue.AssignmentType))
+	issue.DueDate = strings.TrimSpace(issue.DueDate)
+	issue.TicketNumber = strings.ToUpper(cleanField(issue.TicketNumber))
+	issue.Notes = strings.TrimSpace(issue.Notes)
+	if issue.ItemID == 0 || issue.EmployeeName == "" || issue.Quantity < 1 || issue.Quantity > 1000000 || runeCount(issue.EmployeeName) > 160 || runeCount(issue.EmployeeID) > 80 || runeCount(issue.Department) > 120 || runeCount(issue.TicketNumber) > 40 || runeCount(issue.Notes) > 1000 || runeCount(actor) > 160 {
+		return domain.InventoryIssue{}, ErrInvalidPlatformInput
+	}
+	if issue.AssignmentType != "temporary" && issue.AssignmentType != "permanent" {
+		return domain.InventoryIssue{}, ErrInvalidPlatformInput
+	}
+	if issue.AssignmentType == "temporary" {
+		if _, err := time.Parse("2006-01-02", issue.DueDate); err != nil || issue.DueDate < time.Now().In(s.location).Format("2006-01-02") {
+			return domain.InventoryIssue{}, ErrInvalidPlatformInput
+		}
+	} else {
+		issue.DueDate = ""
+	}
+	return s.repository.IssueInventory(ctx, issue, cleanField(actor))
+}
+
+func (s *PlatformService) ReturnInventory(ctx context.Context, issueID uint, quantity int, actor, notes string) (domain.InventoryIssue, error) {
+	if issueID == 0 || quantity < 1 || quantity > 1000000 || runeCount(notes) > 1000 || runeCount(actor) > 160 {
+		return domain.InventoryIssue{}, ErrInvalidPlatformInput
+	}
+	return s.repository.ReturnInventory(ctx, issueID, quantity, cleanField(actor), strings.TrimSpace(notes))
 }
 
 func (s *PlatformService) Changes(ctx context.Context, status string) ([]domain.ChangeRequest, error) {

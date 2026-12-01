@@ -32,4 +32,5 @@ type NotificationRepository interface {
 	CountUnread(ctx context.Context, userID uint) (int64, error)
 	MarkRead(ctx context.Context, userID, notificationID uint) (bool, error)
 	MarkAllRead(ctx context.Context, userID uint) error
+	ReopenAssignedWork(ctx context.Context, userID uint) error
 }

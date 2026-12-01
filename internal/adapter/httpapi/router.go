@@ -73,6 +73,7 @@ type NotificationUseCase interface {
 	List(ctx context.Context, userID uint, unreadOnly bool, limit int) ([]domain.Notification, int64, error)
 	MarkRead(ctx context.Context, userID, notificationID uint) (bool, error)
 	MarkAllRead(ctx context.Context, userID uint) error
+	ReopenAssignedWork(ctx context.Context, userID uint) error
 }
 
 type TaskEventNotifier interface {
@@ -101,6 +102,13 @@ type PlatformUseCase interface {
 	SaveArticle(ctx context.Context, item domain.KnowledgeArticle) (domain.KnowledgeArticle, error)
 	Assets(ctx context.Context, search string) ([]domain.Asset, error)
 	SaveAsset(ctx context.Context, item domain.Asset) (domain.Asset, error)
+	InventorySummary(ctx context.Context) (domain.InventorySummary, error)
+	InventoryOverview(ctx context.Context, search, category string) (domain.InventoryOverview, error)
+	CreateInventoryItem(ctx context.Context, item domain.InventoryItem, actor string) (domain.InventoryItem, error)
+	ArchiveInventoryItem(ctx context.Context, itemID uint, actor string) (domain.InventoryItem, error)
+	AddInventoryStock(ctx context.Context, itemID uint, quantity int, actor, notes string) (domain.InventoryItem, error)
+	IssueInventory(ctx context.Context, issue domain.InventoryIssue, actor string) (domain.InventoryIssue, error)
+	ReturnInventory(ctx context.Context, issueID uint, quantity int, actor, notes string) (domain.InventoryIssue, error)
 	Changes(ctx context.Context, status string) ([]domain.ChangeRequest, error)
 	SaveChange(ctx context.Context, item domain.ChangeRequest, creating bool) (domain.ChangeRequest, error)
 	SetChangeStatus(ctx context.Context, id uint, status string) (domain.ChangeRequest, error)
@@ -261,9 +269,24 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 		site.Use(gin.BasicAuth(gin.Accounts{cfg.AppUser: cfg.AppPassword}))
 		log.Println("🔒 Basic Auth enabled")
 	}
+	// Static UI assets must stay reachable before login so the login page can
+	// load its local fonts and so protected pages can style the login redirect.
+	router.StaticFile("/theme.css", "./static/theme.css")
+	router.StaticFile("/tailwind.generated.css", "./static/tailwind.generated.css")
+	router.Static("/fonts", "./static/fonts")
+	router.StaticFile("/premium.css", "./static/premium.css")
+	router.StaticFile("/experience.css", "./static/experience.css")
+	router.StaticFile("/workspace-design.css", "./static/workspace-design.css")
+	router.StaticFile("/ui-refinements.css", "./static/ui-refinements.css")
+	router.StaticFile("/theme.js", "./static/theme.js")
+	router.StaticFile("/notifications.js", "./static/notifications.js")
+	router.StaticFile("/inventory.js", "./static/inventory.js")
+	router.StaticFile("/work-activity.js", "./static/work-activity.js")
+	router.StaticFile("/admin-enhancements.css", "./static/admin-enhancements.css")
+	router.StaticFile("/admin-enhancements.js", "./static/admin-enhancements.js")
 	site.Use(func(c *gin.Context) {
 		path := c.Request.URL.Path
-		if path == "/" || path == "/dashboard" || path == "/workspace" || path == "/login" || path == "/account/security" || path == "/admin" || path == "/admin/tasks" || path == "/admin/users" || path == "/admin/audit" {
+		if path == "/" || path == "/dashboard" || path == "/workspace" || path == "/inventory" || path == "/login" || path == "/account/security" || path == "/admin" || path == "/admin/tasks" || path == "/admin/inventory" || path == "/admin/users" || path == "/admin/audit" {
 			c.Header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
 			c.Header("Pragma", "no-cache")
 		}
@@ -272,20 +295,16 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	site.StaticFile("/", "./static/index.html")
 	site.StaticFile("/dashboard", "./static/index.html")
 	site.StaticFile("/workspace", "./static/operations.html")
+	site.StaticFile("/inventory", "./static/operations.html")
 	site.StaticFile("/admin", "./static/admin.html")
 	site.StaticFile("/admin/tasks", "./static/admin-tasks.html")
+	if security != nil {
+		site.GET("/admin/inventory", handler.requireRoles("admin", "manager"), func(c *gin.Context) { c.File("./static/operations.html") })
+	} else {
+		site.StaticFile("/admin/inventory", "./static/operations.html")
+	}
 	site.GET("/admin/users", handler.requireRoles("admin"), func(c *gin.Context) { c.File("./static/admin-users.html") })
 	site.GET("/admin/audit", handler.requireRoles("admin", "manager"), func(c *gin.Context) { c.File("./static/admin-audit.html") })
-	site.StaticFile("/theme.css", "./static/theme.css")
-	site.StaticFile("/premium.css", "./static/premium.css")
-	site.StaticFile("/experience.css", "./static/experience.css")
-	site.StaticFile("/workspace-design.css", "./static/workspace-design.css")
-	site.StaticFile("/theme.js", "./static/theme.js")
-	site.StaticFile("/notifications.js", "./static/notifications.js")
-	site.StaticFile("/work-activity.js", "./static/work-activity.js")
-	site.StaticFile("/admin-enhancements.css", "./static/admin-enhancements.css")
-	site.StaticFile("/admin-enhancements.js", "./static/admin-enhancements.js")
-
 	api := site.Group("/api")
 	if security != nil {
 		api.Use(handler.requireRoles("admin", "manager", "agent"))
@@ -340,6 +359,10 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 		api.GET("/platform/services", handler.listServices)
 		api.GET("/platform/knowledge", handler.listKnowledge)
 		api.GET("/platform/assets", handler.listAssets)
+		api.GET("/platform/inventory/summary", handler.inventorySummary)
+		api.GET("/platform/inventory", handler.inventoryOverview)
+		api.POST("/platform/inventory/issues", handler.issueInventory)
+		api.POST("/platform/inventory/issues/:id/return", handler.returnInventory)
 		api.GET("/platform/changes", handler.listChanges)
 		api.GET("/platform/incidents", handler.listIncidents)
 		if security != nil {
@@ -349,6 +372,10 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 			api.PUT("/platform/knowledge/:id", handler.requireRoles("admin", "manager"), handler.saveKnowledge)
 			api.POST("/platform/assets", handler.requireRoles("admin", "manager"), handler.saveAsset)
 			api.PUT("/platform/assets/:id", handler.requireRoles("admin", "manager"), handler.saveAsset)
+			api.POST("/platform/inventory/items", handler.requireRoles("admin", "manager"), handler.createInventoryItem)
+			api.DELETE("/platform/inventory/items/:id", handler.requireRoles("admin", "manager"), handler.archiveInventoryItem)
+			api.POST("/platform/inventory/items/:id/stock", handler.requireRoles("admin", "manager"), handler.addInventoryStock)
+			api.POST("/platform/inventory/assistant/image", handler.requireRoles("admin", "manager"), handler.inventoryAssistantImage)
 			api.POST("/platform/changes", handler.saveChange)
 			api.PATCH("/platform/changes/:id/status", handler.requireRoles("admin", "manager"), handler.updateChangeStatus)
 			api.POST("/platform/incidents", handler.saveIncident)
@@ -360,6 +387,10 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 			api.PUT("/platform/knowledge/:id", handler.saveKnowledge)
 			api.POST("/platform/assets", handler.saveAsset)
 			api.PUT("/platform/assets/:id", handler.saveAsset)
+			api.POST("/platform/inventory/items", handler.createInventoryItem)
+			api.DELETE("/platform/inventory/items/:id", handler.archiveInventoryItem)
+			api.POST("/platform/inventory/items/:id/stock", handler.addInventoryStock)
+			api.POST("/platform/inventory/assistant/image", handler.inventoryAssistantImage)
 			api.POST("/platform/changes", handler.saveChange)
 			api.PATCH("/platform/changes/:id/status", handler.updateChangeStatus)
 			api.POST("/platform/incidents", handler.saveIncident)
@@ -634,6 +665,258 @@ func (h *Handler) saveAsset(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"asset": saved})
 }
 
+func (h *Handler) inventoryOverview(c *gin.Context) {
+	overview, err := h.platform.InventoryOverview(c.Request.Context(), c.Query("q"), c.Query("category"))
+	if err != nil {
+		platformFailure(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, overview)
+}
+
+func (h *Handler) inventorySummary(c *gin.Context) {
+	summary, err := h.platform.InventorySummary(c.Request.Context())
+	if err != nil {
+		platformFailure(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"summary": summary})
+}
+
+func (h *Handler) createInventoryItem(c *gin.Context) {
+	var item domain.InventoryItem
+	if !bindPlatformJSON(c, &item) {
+		return
+	}
+	saved, err := h.platform.CreateInventoryItem(c.Request.Context(), item, currentCreatorName(c))
+	if err != nil {
+		platformFailure(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"item": saved})
+}
+
+func (h *Handler) archiveInventoryItem(c *gin.Context) {
+	itemID, ok := parsePathID(c)
+	if !ok {
+		return
+	}
+	item, err := h.platform.ArchiveInventoryItem(c.Request.Context(), itemID, currentCreatorName(c))
+	if err != nil {
+		platformFailure(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"item": item})
+}
+
+func (h *Handler) addInventoryStock(c *gin.Context) {
+	itemID, ok := parsePathID(c)
+	if !ok {
+		return
+	}
+	var request struct {
+		Quantity int    `json:"quantity"`
+		Notes    string `json:"notes"`
+	}
+	if !bindPlatformJSON(c, &request) {
+		return
+	}
+	item, err := h.platform.AddInventoryStock(c.Request.Context(), itemID, request.Quantity, currentCreatorName(c), request.Notes)
+	if err != nil {
+		platformFailure(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"item": item})
+}
+
+func (h *Handler) inventoryAssistantImage(c *gin.Context) {
+	if h.assistant == nil || !h.assistant.Enabled() {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Photo entry needs the configured Groq vision API. Text entry and manual registration are still available."})
+		return
+	}
+	if !h.allowAssistantRequest("inventory:"+c.ClientIP(), time.Now()) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "Inventory photo assistant is busy. Wait a minute and try again."})
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 9<<20)
+	if err := c.Request.ParseMultipartForm(8 << 20); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Choose an image smaller than 8 MB and try again."})
+		return
+	}
+	file, header, err := c.Request.FormFile("image")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Attach a photo of one inventory item or one receipt line."})
+		return
+	}
+	defer file.Close()
+	if header.Size > 8<<20 {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "Choose an image smaller than 8 MB."})
+		return
+	}
+	image, err := io.ReadAll(io.LimitReader(file, (8<<20)+1))
+	if err != nil || len(image) == 0 || len(image) > 8<<20 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "The selected image could not be read. Choose a photo smaller than 8 MB."})
+		return
+	}
+	mediaType := http.DetectContentType(image)
+	switch mediaType {
+	case "image/jpeg", "image/png", "image/webp":
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Use a JPG, PNG, or WebP image."})
+		return
+	}
+	note := strings.TrimSpace(c.PostForm("note"))
+	if len([]rune(note)) > 800 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Keep the photo note under 800 characters."})
+		return
+	}
+	details, err := h.assistant.ExtractInventoryImage(c.Request.Context(), mediaType, image, note)
+	if err != nil {
+		log.Printf("inventory photo extraction failed: %v", err)
+		c.JSON(http.StatusBadGateway, gin.H{"error": "The photo could not be read. Try a clearer image or enter the item manually."})
+		return
+	}
+	if !details.Ready {
+		reason := strings.TrimSpace(details.Reason)
+		if reason == "" {
+			reason = "I could not read one inventory item clearly. Try a closer photo or use the manual form."
+		}
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": reason})
+		return
+	}
+	details.Category = normalizeInventoryAssistantCategory(details.Category)
+	details.Name = strings.TrimSpace(details.Name)
+	if !validInventoryAssistantCategory(details.Category) || details.Name == "" {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "I could not identify the item type and name clearly. Try a closer photo or use the manual form."})
+		return
+	}
+	if details.Quantity < 1 || details.Quantity > 1000000 {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "The photo did not give a reliable quantity. Add the quantity in the note or use the manual form."})
+		return
+	}
+	if details.MinimumStock < 0 {
+		details.MinimumStock = 0
+	}
+	if !domain.IsSerializedInventoryCategory(details.Category) && details.MinimumStock == 0 {
+		details.MinimumStock = 2
+	}
+	if domain.IsSerializedInventoryCategory(details.Category) && (details.Quantity != 1 || strings.TrimSpace(details.AssetTag) == "") {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "For a laptop or PC entry, the photo must show one device and its asset tag. You can add it with the manual form."})
+		return
+	}
+
+	actor := currentCreatorName(c)
+	if !domain.IsSerializedInventoryCategory(details.Category) {
+		overview, overviewErr := h.platform.InventoryOverview(c.Request.Context(), "", details.Category)
+		if overviewErr != nil {
+			platformFailure(c, overviewErr)
+			return
+		}
+		for _, existing := range overview.Items {
+			if existing.IsSerialized {
+				continue
+			}
+			if normalizeInventoryAssistantText(existing.Name) == normalizeInventoryAssistantText(details.Name) ||
+				(details.SKU != "" && strings.EqualFold(existing.SKU, details.SKU)) {
+				item, addErr := h.platform.AddInventoryStock(c.Request.Context(), existing.ID, details.Quantity, actor, "Added from inventory photo assistant.")
+				if addErr != nil {
+					platformFailure(c, addErr)
+					return
+				}
+				c.JSON(http.StatusOK, gin.H{"item": item, "action": "stock_added", "reply": fmt.Sprintf("Added %d %s to %s stock.", details.Quantity, details.Category, item.Name)})
+				return
+			}
+		}
+	}
+	item, err := h.platform.CreateInventoryItem(c.Request.Context(), domain.InventoryItem{
+		Name: details.Name, Category: details.Category, Manufacturer: details.Manufacturer,
+		Model: details.Model, SKU: details.SKU, AssetTag: details.AssetTag,
+		SerialNumber: details.SerialNumber, TotalQuantity: details.Quantity,
+		MinimumStock: details.MinimumStock, Notes: details.Notes,
+	}, actor)
+	if err != nil {
+		platformFailure(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"item": item, "action": "registered", "reply": fmt.Sprintf("Registered %s in inventory (%d unit(s)).", item.Name, item.TotalQuantity)})
+}
+
+func normalizeInventoryAssistantCategory(category string) string {
+	category = strings.ToLower(strings.TrimSpace(category))
+	category = strings.ReplaceAll(category, " ", "")
+	switch category {
+	case "laptop", "notebook":
+		return "laptop"
+	case "keyboard", "keyboards":
+		return "keyboard"
+	case "mouse", "mice":
+		return "mouse"
+	case "headphone", "headphones", "headset":
+		return "headphone"
+	case "webcam", "webcams", "camera":
+		return "webcam"
+	case "monitor", "monitors", "display", "displays", "screen", "screens":
+		return "monitor"
+	case "pc", "pcs", "desktop", "desktoppc", "desktopcomputer", "computer", "computers", "personalcomputer":
+		return "pc"
+	case "ssd", "ssds", "solidstatedrive", "solidstatedisk":
+		return "ssd"
+	case "hdd", "hdds", "harddrive", "harddrives", "harddisk", "harddisks":
+		return "hdd"
+	case "other":
+		return "other"
+	default:
+		return category
+	}
+}
+
+func validInventoryAssistantCategory(category string) bool {
+	switch category {
+	case "laptop", "keyboard", "mouse", "headphone", "webcam", "monitor", "pc", "ssd", "hdd", "other":
+		return true
+	default:
+		return false
+	}
+}
+
+func normalizeInventoryAssistantText(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	return strings.Join(strings.Fields(value), " ")
+}
+
+func (h *Handler) issueInventory(c *gin.Context) {
+	var request domain.InventoryIssue
+	if !bindPlatformJSON(c, &request) {
+		return
+	}
+	issue, err := h.platform.IssueInventory(c.Request.Context(), request, currentCreatorName(c))
+	if err != nil {
+		platformFailure(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"issue": issue})
+}
+
+func (h *Handler) returnInventory(c *gin.Context) {
+	issueID, ok := parsePathID(c)
+	if !ok {
+		return
+	}
+	var request struct {
+		Quantity int    `json:"quantity"`
+		Notes    string `json:"notes"`
+	}
+	if !bindPlatformJSON(c, &request) {
+		return
+	}
+	issue, err := h.platform.ReturnInventory(c.Request.Context(), issueID, request.Quantity, currentCreatorName(c), request.Notes)
+	if err != nil {
+		platformFailure(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"issue": issue})
+}
+
 func (h *Handler) listChanges(c *gin.Context) {
 	items, err := h.platform.Changes(c.Request.Context(), c.Query("status"))
 	if err != nil {
@@ -767,8 +1050,28 @@ func platformFailure(c *gin.Context, err error) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "check the required fields and allowed values"})
 		return
 	}
+	if errors.Is(err, domain.ErrInventoryUnavailable) {
+		c.JSON(http.StatusConflict, gin.H{"error": "available stock is lower than the requested quantity; refresh inventory and try again"})
+		return
+	}
+	if errors.Is(err, domain.ErrInventoryAssigned) {
+		c.JSON(http.StatusConflict, gin.H{"error": "return all equipment assigned to employees before removing this item from active inventory"})
+		return
+	}
+	if errors.Is(err, domain.ErrInventoryIssueClosed) {
+		c.JSON(http.StatusConflict, gin.H{"error": "this issue has already been fully returned"})
+		return
+	}
+	if errors.Is(err, domain.ErrInventoryReturnTooLarge) {
+		c.JSON(http.StatusConflict, gin.H{"error": "return quantity exceeds the outstanding quantity"})
+		return
+	}
 	if errors.Is(err, domain.ErrNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "record not found"})
+		return
+	}
+	if errors.Is(err, domain.ErrDuplicateKey) {
+		c.JSON(http.StatusConflict, gin.H{"error": "an item with that asset tag or serial number already exists"})
 		return
 	}
 	if errors.Is(err, domain.ErrInvalidTransition) {
@@ -879,6 +1182,11 @@ func (h *Handler) login(c *gin.Context) {
 		log.Printf("login session creation failed: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not sign in right now"})
 		return
+	}
+	if h.notifications != nil {
+		if err := h.notifications.ReopenAssignedWork(c.Request.Context(), credentials.User.ID); err != nil {
+			log.Printf("reopen assigned-work notifications failed for user %d: %v", credentials.User.ID, err)
+		}
 	}
 	h.resetLoginAttempts(clientIP)
 	maxAge := int(time.Until(credentials.ExpiresAt).Seconds())

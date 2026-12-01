@@ -9,7 +9,7 @@
 
   const style = document.createElement('style');
   style.textContent = `
-    #deskNotifications{position:fixed;left:20px;bottom:20px;z-index:10020;font-family:Manrope,system-ui,sans-serif;color:#e8eefc}
+    #deskNotifications{position:fixed;left:20px;bottom:20px;z-index:60;font-family:Manrope,system-ui,sans-serif;color:#e8eefc}
     #deskNotificationButton{position:relative;width:54px;height:54px;border:1px solid #53648b;border-radius:18px;background:#17243b;color:#f8fafc;font-size:22px;box-shadow:0 12px 36px #050b18aa;cursor:pointer}
     #deskNotificationBadge{position:absolute;top:-6px;right:-6px;min-width:21px;height:21px;padding:0 5px;border:2px solid #111a2b;border-radius:999px;background:#ef5574;color:white;font:800 11px/17px Manrope,system-ui,sans-serif;text-align:center}
     #deskNotificationPanel{position:absolute;left:0;bottom:66px;width:min(420px,calc(100vw - 32px));max-height:min(70vh,620px);overflow:hidden;border:1px solid #354462;border-radius:20px;background:#101a2c;box-shadow:0 22px 65px #020617bb}
@@ -85,7 +85,7 @@
 
   async function load() {
     try {
-      const data = await request('/api/notifications?limit=30');
+      const data = await request('/api/notifications?limit=30&unread_only=true');
       render(data.notifications || [], Number(data.unread_count) || 0);
     } catch (error) {
       summary.textContent = 'Alerts are temporarily unavailable';

@@ -6,10 +6,9 @@
   <meta name="theme-color" content="#211633" />
   <script>try { if (localStorage.getItem('ost-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (_) {}</script>
   <title>Admin Panel — Auto Ticket System</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="/fonts/manrope/index.css" />
+  <link rel="stylesheet" href="/fonts/hind-siliguri/index.css" />
+  <link rel="stylesheet" href="/tailwind.generated.css?v=20261201-local-ui" />
   <link rel="stylesheet" href="/theme.css?v=20261126-full-redesign9" />
   <link rel="stylesheet" href="/premium.css?v=20261126-full-redesign9" />
   <style>
@@ -19,6 +18,7 @@
   <link rel="stylesheet" href="/experience.css?v=20261128-font-nav" />
   <link rel="stylesheet" href="/workspace-design.css?v=20261129-visual-system" />
   <link rel="stylesheet" href="/admin-enhancements.css?v=20261129-workspace-v1" />
+  <link rel="stylesheet" href="/ui-refinements.css?v=20261201-ui-fixes3" />
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-800">
   <main class="mx-auto max-w-screen-2xl px-4 py-6 sm:px-6 lg:px-8">
@@ -28,7 +28,7 @@
         <h1 class="mt-1 text-3xl font-bold text-slate-900">Admin Panel</h1>
         <p class="mt-1 text-slate-500">টিকিট দেখুন, status filter করুন, Pending টিকিট Done করুন।</p>
       </div>
-      <nav class="flex flex-wrap gap-2"><button id="themeToggle" type="button" class="rounded-xl border border-slate-200 bg-white px-4 py-2 font-semibold text-slate-700 shadow-sm hover:bg-slate-100" aria-pressed="false">🌙 Dark mode</button><a href="/" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2 font-semibold text-slate-700 shadow-sm hover:bg-slate-100">← Ticket Form</a><a href="/dashboard" class="inline-flex items-center rounded-xl border border-cyan-200 bg-white px-4 py-2 font-semibold text-cyan-700 shadow-sm hover:bg-cyan-50">Dashboard</a><a href="/admin/tasks" class="inline-flex items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 font-semibold text-white hover:bg-white/20">Task admin</a><a href="/admin/users" data-roles="admin" class="inline-flex items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 font-semibold text-white hover:bg-white/20">Users &amp; roles</a><a href="/admin/audit" data-roles="admin,manager" class="inline-flex items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 font-semibold text-white hover:bg-white/20">Audit</a><a href="/?view=tasks" class="inline-flex items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 font-semibold text-white hover:bg-white/20">Task board</a></nav>
+      <nav class="flex flex-wrap gap-2"><button id="themeToggle" type="button" class="rounded-xl border border-slate-200 bg-white px-4 py-2 font-semibold text-slate-700 shadow-sm hover:bg-slate-100" aria-pressed="false">🌙 Dark mode</button><a href="/" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2 font-semibold text-slate-700 shadow-sm hover:bg-slate-100">← Ticket Form</a><a href="/dashboard" class="inline-flex items-center rounded-xl border border-cyan-200 bg-white px-4 py-2 font-semibold text-cyan-700 shadow-sm hover:bg-cyan-50">Dashboard</a><a href="/admin/tasks" class="inline-flex items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 font-semibold text-white hover:bg-white/20">Task admin</a><a href="/admin/inventory" data-roles="admin,manager" class="inline-flex items-center rounded-xl border border-teal-200 bg-white/10 px-4 py-2 font-semibold text-teal-100 hover:bg-teal-800/30">Inventory admin</a><a href="/admin/users" data-roles="admin" class="inline-flex items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 font-semibold text-white hover:bg-white/20">Users &amp; roles</a><a href="/admin/audit" data-roles="admin,manager" class="inline-flex items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 font-semibold text-white hover:bg-white/20">Audit</a><a href="/?view=tasks" class="inline-flex items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 font-semibold text-white hover:bg-white/20">Task board</a></nav>
     </header>
 
     <section aria-label="Ticket summary" class="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-3 xl:grid-cols-6">
@@ -98,8 +98,8 @@
       </div>
 
       <div id="errorBox" role="alert" class="hidden m-4 rounded-xl border border-red-200 bg-red-50 p-4 text-red-800"></div>
-      <div class="overflow-x-auto">
-        <table class="w-full min-w-[1520px] text-left text-sm">
+      <div class="ticket-table-viewport overflow-x-auto">
+        <table id="ticketAdminTable" class="w-full min-w-[1200px] table-fixed text-left text-sm">
           <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th scope="col" class="px-4 py-3">Ticket</th>
@@ -261,7 +261,7 @@
         const created = new Date(ticket.created_at);
         const date = Number.isNaN(created.getTime()) ? '—' : dateFmt.format(created);
         const priorityCell = document.createElement('td');
-        priorityCell.className = 'min-w-[190px] px-4 py-3';
+        priorityCell.className = 'min-w-[150px] px-4 py-3';
         const prioritySelect = document.createElement('select');
         prioritySelect.setAttribute('aria-label', (employee.Name || ticket.ticket_number || 'Ticket') + ' priority');
         prioritySelect.className = 'priority-select priority-' + (ticket.priority || 'medium');
@@ -329,7 +329,7 @@
         const assigneeCell = document.createElement('td');
         assigneeCell.className = 'px-4 py-3';
         const assignment = document.createElement('div');
-        assignment.className = 'flex min-w-[250px] items-center gap-2';
+        assignment.className = 'ticket-assignee-editor flex min-w-0 items-center gap-2';
         const assigneeInput = document.createElement('select');
         const assignees = ['Rupok Kumar Roy', 'Towhedul Islam', 'Md. Imam Hossan Chowdhury', 'Muhammad Fokhrul Hasan', 'Md. Tanvir Ahamed Sarkar', 'Md. Fahad Hossen', 'Mabubul Alam Patwary'];
         const unassignedOption = document.createElement('option');
@@ -365,6 +365,8 @@
         }
         const creatorCell = cell(ticket.created_by || 'Not recorded', 'px-4 py-3 text-slate-600');
         row.append(ticketCell, employeeCell, cell(employee.Department), problemCell, assetCell, priorityCell, assigneeCell, creatorCell, cell(date), statusCell, actionCell);
+        const ticketColumnLabels = [...document.querySelectorAll('#ticketAdminTable thead th')].map((header) => header.textContent.trim());
+        row.querySelectorAll('td').forEach((column, index) => { column.dataset.label = ticketColumnLabels[index] || ''; });
         rows.append(row);
       }
       $('emptyState').classList.toggle('hidden', visible.length !== 0);
@@ -598,7 +600,7 @@
     loadTickets();
   })();
   </script>
-  <script src="/theme.js?v=20261129-visual-v2"></script>
+  <script src="/theme.js?v=20261201-inventory-globalnav"></script>
   <script src="/notifications.js?v=task-events-v1"></script>
   <script src="/work-activity.js?v=activity-step3"></script>
   <script src="/admin-enhancements.js?v=20261129-workspace-v1"></script>

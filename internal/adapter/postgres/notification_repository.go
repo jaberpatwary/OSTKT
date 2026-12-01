@@ -73,6 +73,8 @@ func (r *NotificationRepository) ListForUser(ctx context.Context, userID uint, u
 		limit = 30
 	}
 	query := r.db.WithContext(ctx).Model(&notificationRecord{}).Where("user_id = ?", userID)
+	query = onlyAssignedWorkNotifications(query, userID)
+	query = latestNotificationPerWorkItem(query)
 	if unreadOnly {
 		query = query.Where("read_at IS NULL")
 	}
@@ -89,8 +91,65 @@ func (r *NotificationRepository) ListForUser(ctx context.Context, userID uint, u
 
 func (r *NotificationRepository) CountUnread(ctx context.Context, userID uint) (int64, error) {
 	var count int64
-	err := r.db.WithContext(ctx).Model(&notificationRecord{}).Where("user_id = ? AND read_at IS NULL", userID).Count(&count).Error
+	query := r.db.WithContext(ctx).Model(&notificationRecord{}).Where("user_id = ? AND read_at IS NULL", userID)
+	query = onlyAssignedWorkNotifications(query, userID)
+	err := latestNotificationPerWorkItem(query).Count(&count).Error
 	return count, err
+}
+
+// onlyAssignedWorkNotifications also hides legacy copies that were previously
+// broadcast to administrators, task creators, or every agent. New notifications
+// are already created for the assignee alone; this DB scope protects old rows.
+func onlyAssignedWorkNotifications(query *gorm.DB, userID uint) *gorm.DB {
+	return query.Where(`(
+		(notifications.event_key LIKE 'ticket:%' AND EXISTS (
+			SELECT 1 FROM tickets AS assigned_ticket
+			JOIN users AS assigned_user ON assigned_user.id = ? AND assigned_user.active = TRUE
+			WHERE assigned_ticket.id = CASE
+				WHEN split_part(notifications.event_key, ':', 2) ~ '^[0-9]+$'
+				THEN split_part(notifications.event_key, ':', 2)::bigint ELSE 0 END
+			AND regexp_replace(lower(trim(assigned_ticket.assigned_to)), E'\\s+', ' ', 'g') IN (
+				regexp_replace(lower(trim(assigned_user.display_name)), E'\\s+', ' ', 'g'),
+				regexp_replace(lower(trim(assigned_user.username)), E'\\s+', ' ', 'g')
+			)
+			AND lower(trim(assigned_ticket.status)) IN ('pending', 'in_progress')
+		))
+		OR (notifications.event_key LIKE 'task:%' AND EXISTS (
+			SELECT 1 FROM tasks AS assigned_task
+			JOIN users AS assigned_user ON assigned_user.id = ? AND assigned_user.active = TRUE
+			WHERE assigned_task.id = CASE
+				WHEN split_part(notifications.event_key, ':', 2) ~ '^[0-9]+$'
+				THEN split_part(notifications.event_key, ':', 2)::bigint ELSE 0 END
+			AND regexp_replace(lower(trim(assigned_task.assigned_to)), E'\\s+', ' ', 'g') IN (
+				regexp_replace(lower(trim(assigned_user.display_name)), E'\\s+', ' ', 'g'),
+				regexp_replace(lower(trim(assigned_user.username)), E'\\s+', ' ', 'g')
+			)
+			AND lower(trim(assigned_task.status)) IN ('pending', 'in_progress')
+		))
+		OR (notifications.event_key NOT LIKE 'ticket:%' AND notifications.event_key NOT LIKE 'task:%')
+	)`, userID, userID)
+}
+
+func latestNotificationPerWorkItem(query *gorm.DB) *gorm.DB {
+	return query.Where(`(
+		(notifications.event_key NOT LIKE 'ticket:%' AND notifications.event_key NOT LIKE 'task:%')
+		OR NOT EXISTS (
+			SELECT 1 FROM notifications AS newer_notification
+			WHERE newer_notification.user_id = notifications.user_id
+			AND split_part(newer_notification.event_key, ':', 1) = split_part(notifications.event_key, ':', 1)
+			AND split_part(newer_notification.event_key, ':', 2) = split_part(notifications.event_key, ':', 2)
+			AND (newer_notification.created_at > notifications.created_at
+				OR (newer_notification.created_at = notifications.created_at AND newer_notification.id > notifications.id))
+		)
+	)`)
+}
+
+func (r *NotificationRepository) ReopenAssignedWork(ctx context.Context, userID uint) error {
+	query := r.db.WithContext(ctx).Model(&notificationRecord{}).Where("user_id = ?", userID)
+	query = onlyAssignedWorkNotifications(query, userID)
+	query = latestNotificationPerWorkItem(query)
+	query = query.Where("(notifications.event_key LIKE 'ticket:%' OR notifications.event_key LIKE 'task:%')")
+	return query.UpdateColumn("read_at", gorm.Expr("NULL")).Error
 }
 
 func (r *NotificationRepository) MarkRead(ctx context.Context, userID, notificationID uint) (bool, error) {

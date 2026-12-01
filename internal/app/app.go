@@ -92,7 +92,7 @@ func Run(cfg config.Config) error {
 	notificationService := usecase.NewNotificationService(ticketService, taskService, securityService, notificationRepository, location)
 	activityService := usecase.NewWorkActivityService(activityRepository)
 	attachmentService := usecase.NewAttachmentService(attachmentRepository, attachmentStorage)
-	platformService := usecase.NewPlatformService(platformRepository)
+	platformService := usecase.NewPlatformService(platformRepository, location)
 	healthCheck := func(ctx context.Context) error {
 		return sqlDB.PingContext(ctx)
 	}

@@ -70,9 +70,11 @@
     if (document.getElementById('workspaceRail')) return;
     const path = location.pathname.replace(/\/+$/, '') || '/';
     const tasksOpen = location.search.includes('view=tasks');
+    const inventoryOpen = location.search.includes('view=inventory');
     const links = [
       { href: '/dashboard', label: 'Dashboard', icon: '<path d="M3 3h7v7H3zM14 3h7v4h-7zM14 10h7v11h-7zM3 13h7v8H3z"/>' },
       { href: '/?view=tasks', label: 'Tasks', icon: '<path d="m5 12 4 4L19 6"/><path d="M4 4h3m10 16h3"/>' },
+      { href: '/?view=inventory', label: 'Inventory', icon: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 13h6M7 16h3"/>' },
       { href: '/workspace', label: 'Operations', icon: '<path d="M3 20h18M5 20V8l7-5 7 5v12M9 20v-7h6v7"/>' },
       { href: '/admin', label: 'Tickets', icon: '<path d="M4 5h16v14H4zM8 9h8M8 13h5"/><path d="M7 3v4m10-4v4"/>' },
       { href: '/admin/tasks', label: 'Task admin', icon: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>' },
@@ -87,6 +89,12 @@
     rail.innerHTML = '<a class="workspace-rail-brand" href="/dashboard"><span class="workspace-brand-glyph" aria-hidden="true">SD</span><span><strong>Service Desk</strong><small>IT operations</small></span></a><button id="workspaceRailMenu" class="workspace-rail-menu-button" type="button" aria-controls="workspaceRailMenuItems" aria-expanded="false">Menu</button><div class="workspace-rail-section">WORKSPACE</div><nav id="workspaceRailMenuItems" class="workspace-rail-nav" aria-label="Workspace pages"></nav><div class="workspace-rail-spacer"></div><section class="workspace-rail-preferences" aria-label="Display preferences"><div class="workspace-rail-section">APPEARANCE</div><button id="workspaceTheme" class="workspace-density-button workspace-theme-button" type="button"></button><label class="workspace-preference-row"><span>Accent color</span><select id="workspaceAccent" aria-label="Accent color"><option value="indigo">Indigo</option><option value="teal">Teal</option><option value="ocean">Ocean</option><option value="violet">Violet</option></select></label><button id="workspaceDensity" class="workspace-density-button" type="button"></button><div class="workspace-user-chip"><span class="workspace-user-avatar" aria-hidden="true"></span><span class="workspace-user-copy"><strong></strong><small></small></span></div></section>';
     const navList = rail.querySelector('.workspace-rail-nav');
     const menuButton = rail.querySelector('#workspaceRailMenu');
+    const setMenuOpen = (open) => {
+      rail.classList.toggle('is-menu-open', open);
+      menuButton.setAttribute('aria-expanded', String(open));
+      menuButton.setAttribute('aria-label', open ? 'Close navigation menu' : 'Open navigation menu');
+      menuButton.textContent = open ? 'Close menu' : 'Menu';
+    };
     links.forEach((item) => {
       if (item.roles && !item.roles.includes(user.role)) return;
       const link = document.createElement('a');
@@ -96,28 +104,31 @@
       link.querySelector('span').textContent = item.label;
       const active = item.href === '/?view=tasks'
         ? path === '/' && tasksOpen
+        : item.href === '/?view=inventory'
+          ? path === '/' && inventoryOpen
         : item.href === '/'
-          ? path === '/' && !tasksOpen
-        : path === item.href || (item.href === '/dashboard' && path === '/' && !tasksOpen);
+          ? path === '/' && !tasksOpen && !inventoryOpen
+      : path === item.href || (item.href === '/dashboard' && path === '/' && !tasksOpen && !inventoryOpen);
       if (active) { link.classList.add('is-active'); link.setAttribute('aria-current', 'page'); }
       link.addEventListener('click', () => {
-        rail.classList.remove('is-menu-open');
-        menuButton.setAttribute('aria-expanded', 'false');
+        setMenuOpen(false);
       });
       navList.append(link);
     });
     document.body.prepend(rail);
     document.body.classList.add('workspace-app-shell');
     menuButton.addEventListener('click', () => {
-      const open = rail.classList.toggle('is-menu-open');
-      menuButton.setAttribute('aria-expanded', String(open));
+      setMenuOpen(!rail.classList.contains('is-menu-open'));
     });
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && rail.classList.contains('is-menu-open')) {
-        rail.classList.remove('is-menu-open');
-        menuButton.setAttribute('aria-expanded', 'false');
+        setMenuOpen(false);
         menuButton.focus();
       }
+    });
+    const compactNavigation = window.matchMedia('(max-width: 1440px)');
+    compactNavigation.addEventListener?.('change', (event) => {
+      if (!event.matches) setMenuOpen(false);
     });
 
     const accent = rail.querySelector('#workspaceAccent');

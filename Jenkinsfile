@@ -44,7 +44,7 @@ pipeline {
                     mkdir -p dist
                     GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/auto-ticket-system .
                 '''
-                archiveArtifacts artifacts: 'dist/auto-ticket-system', fingerprint: true
+                archiveArtifacts artifacts: 'dist/auto-ticket-system, static/**', fingerprint: true
             }
         }
 

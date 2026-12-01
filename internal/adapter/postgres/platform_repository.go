@@ -105,7 +105,7 @@ type PlatformRepository struct{ db *gorm.DB }
 func NewPlatformRepository(db *gorm.DB) *PlatformRepository { return &PlatformRepository{db: db} }
 
 func (r *PlatformRepository) Migrate() error {
-	if err := r.db.AutoMigrate(&serviceRecord{}, &articleRecord{}, &assetRecord{}, &changeRecord{}, &incidentRecord{}, &inboundEmailRecord{}); err != nil {
+	if err := r.db.AutoMigrate(&serviceRecord{}, &articleRecord{}, &assetRecord{}, &changeRecord{}, &incidentRecord{}, &inboundEmailRecord{}, &inventoryItemRecord{}, &inventoryIssueRecord{}, &inventoryMovementRecord{}); err != nil {
 		return err
 	}
 	var count int64

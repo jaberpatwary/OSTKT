@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -42,6 +43,93 @@ type Asset struct {
 	UpdatedAt            time.Time `json:"updated_at"`
 }
 
+// InventoryItem is a stock line for peripherals, or a single uniquely tagged
+// device when IsSerialized is true (for example, an individual laptop).
+type InventoryItem struct {
+	ID                uint      `json:"id"`
+	Name              string    `json:"name"`
+	Category          string    `json:"category"`
+	Manufacturer      string    `json:"manufacturer"`
+	Model             string    `json:"model"`
+	SKU               string    `json:"sku"`
+	AssetTag          string    `json:"asset_tag"`
+	SerialNumber      string    `json:"serial_number"`
+	IsSerialized      bool      `json:"is_serialized"`
+	TotalQuantity     int       `json:"total_quantity"`
+	AvailableQuantity int       `json:"available_quantity"`
+	MinimumStock      int       `json:"minimum_stock"`
+	Active            bool      `json:"active"`
+	Notes             string    `json:"notes"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+// IsSerializedInventoryCategory identifies equipment that must be registered
+// and assigned one tagged device at a time.
+func IsSerializedInventoryCategory(category string) bool {
+	return category == "laptop" || category == "pc"
+}
+
+type InventoryIssue struct {
+	ID               uint       `json:"id"`
+	ItemID           uint       `json:"item_id"`
+	ItemName         string     `json:"item_name"`
+	Category         string     `json:"category"`
+	AssetTag         string     `json:"asset_tag"`
+	EmployeeID       string     `json:"employee_id"`
+	EmployeeName     string     `json:"employee_name"`
+	Department       string     `json:"department"`
+	Quantity         int        `json:"quantity"`
+	ReturnedQuantity int        `json:"returned_quantity"`
+	AssignmentType   string     `json:"assignment_type"`
+	Status           string     `json:"status"`
+	IssuedAt         time.Time  `json:"issued_at"`
+	DueDate          string     `json:"due_date"`
+	ReturnedAt       *time.Time `json:"returned_at,omitempty"`
+	IssuedBy         string     `json:"issued_by"`
+	TicketNumber     string     `json:"ticket_number"`
+	Notes            string     `json:"notes"`
+}
+
+type InventoryMovement struct {
+	ID             uint      `json:"id"`
+	ItemID         uint      `json:"item_id"`
+	IssueID        uint      `json:"issue_id,omitempty"`
+	ItemName       string    `json:"item_name"`
+	Category       string    `json:"category"`
+	MovementType   string    `json:"movement_type"`
+	Quantity       int       `json:"quantity"`
+	EmployeeName   string    `json:"employee_name"`
+	Department     string    `json:"department"`
+	AssignmentType string    `json:"assignment_type"`
+	ActorName      string    `json:"actor_name"`
+	Notes          string    `json:"notes"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+type InventorySummary struct {
+	TotalUnits        int64 `json:"total_units"`
+	AvailableUnits    int64 `json:"available_units"`
+	IssuedUnits       int64 `json:"issued_units"`
+	LowStockItems     int64 `json:"low_stock_items"`
+	OverdueLoans      int64 `json:"overdue_loans"`
+	ActiveAllocations int64 `json:"active_allocations"`
+}
+
+type InventoryOverview struct {
+	Items     []InventoryItem     `json:"items"`
+	Issues    []InventoryIssue    `json:"issues"`
+	Movements []InventoryMovement `json:"movements"`
+	Summary   InventorySummary    `json:"summary"`
+}
+
+var (
+	ErrInventoryUnavailable    = errors.New("requested inventory quantity is unavailable")
+	ErrInventoryAssigned       = errors.New("inventory equipment still has active assignments")
+	ErrInventoryIssueClosed    = errors.New("inventory issue is already fully returned")
+	ErrInventoryReturnTooLarge = errors.New("return quantity exceeds the outstanding quantity")
+)
+
 type ChangeRequest struct {
 	ID          uint       `json:"id"`
 	Title       string     `json:"title"`
@@ -81,6 +169,13 @@ type PlatformRepository interface {
 	SaveArticle(context.Context, KnowledgeArticle) (KnowledgeArticle, error)
 	ListAssets(context.Context, string) ([]Asset, error)
 	SaveAsset(context.Context, Asset) (Asset, error)
+	InventorySummary(context.Context, string) (InventorySummary, error)
+	InventoryOverview(context.Context, string, string, string) (InventoryOverview, error)
+	CreateInventoryItem(context.Context, InventoryItem, string) (InventoryItem, error)
+	ArchiveInventoryItem(context.Context, uint, string) (InventoryItem, error)
+	AddInventoryStock(context.Context, uint, int, string, string) (InventoryItem, error)
+	IssueInventory(context.Context, InventoryIssue, string) (InventoryIssue, error)
+	ReturnInventory(context.Context, uint, int, string, string) (InventoryIssue, error)
 	ListChanges(context.Context, string) ([]ChangeRequest, error)
 	SaveChange(context.Context, ChangeRequest) (ChangeRequest, error)
 	SetChangeStatus(context.Context, uint, string) (ChangeRequest, error)

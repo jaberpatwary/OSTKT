@@ -8,6 +8,15 @@ COPY main.go ./
 COPY internal ./internal
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /out/auto-ticket-system .
 
+FROM node:22-alpine AS ui-build
+WORKDIR /src
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY tailwind.config.cjs ./
+COPY static ./static
+COPY scripts ./scripts
+RUN npm run build:ui
+
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S app \
@@ -17,6 +26,8 @@ RUN apk add --no-cache ca-certificates tzdata \
 WORKDIR /app
 COPY --from=build --chown=app:app /out/auto-ticket-system /app/auto-ticket-system
 COPY --chown=app:app static/ /app/static/
+COPY --from=ui-build --chown=app:app /src/static/tailwind.generated.css /app/static/tailwind.generated.css
+COPY --from=ui-build --chown=app:app /src/static/fonts/ /app/static/fonts/
 ENV PORT=8080 \
     EXCEL_PATH=/data/employees.xlsx \
     ATTACHMENT_DIR=/data/attachments \

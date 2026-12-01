@@ -1,0 +1,303 @@
+/* Shared responsive fixes for the service desk and its admin panels. */
+:root {
+  --premium-ink: #10253b;
+  --premium-muted: #60758b;
+  --premium-line: #d6e2ec;
+  --premium-surface: rgba(255, 255, 255, .92);
+  --premium-accent: #087fb5;
+  --premium-teal: #0a9c8b;
+  --ui-focus: rgba(8, 127, 181, .22);
+}
+
+html.dark {
+  --premium-ink: #eaf5fc;
+  --premium-muted: #91a9bc;
+  --premium-line: #263d50;
+  --premium-surface: rgba(12, 27, 42, .94);
+  --premium-accent: #50cfff;
+  --premium-teal: #54e1c2;
+  --ui-focus: rgba(80, 207, 255, .25);
+}
+
+body,
+body button,
+body input,
+body select,
+body textarea {
+  font-family: "Manrope", "Hind Siliguri", system-ui, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+body > main > header nav { flex-wrap: wrap; gap: 8px; }
+body :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+@media (min-width: 1601px) {
+  .workspace-app-shell > main {
+    width: min(calc(100vw - 300px), 1720px) !important;
+    max-width: min(calc(100vw - 300px), 1720px) !important;
+    margin-right: 16px !important;
+    margin-left: 268px !important;
+  }
+}
+
+.workspace-detail-label,
+.task-problem-label,
+.workspace-rail-section { font-size: 10px !important; }
+.workspace-rail-link,
+.workspace-status-badge,
+.workspace-priority-badge,
+.workspace-assignee-chip { font-size: 10px; }
+
+html.dark .assistant-panel,
+html.dark .assistant-panel-fullscreen {
+  border-color: #263d50 !important;
+  background: linear-gradient(150deg, #12263a, #0b1b2b) !important;
+}
+html.dark .assistant-panel > header,
+html.dark .assistant-panel-fullscreen > header {
+  border-color: #29475b !important;
+  background: linear-gradient(110deg, rgba(11, 103, 143, .28), rgba(10, 129, 111, .22)) !important;
+}
+html.dark .assistant-compose-bar,
+html.dark .assistant-composer { background: #0b1b2b !important; }
+
+@media (max-width: 1280px) {
+  .workspace-rail {
+    height: auto;
+    min-height: 58px;
+    overflow: visible;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .workspace-rail-menu-button { display: inline-flex; align-items: center; justify-content: center; }
+  .workspace-rail-nav,
+  .workspace-rail-preferences { display: none; }
+  .workspace-rail.is-menu-open .workspace-rail-nav {
+    display: grid;
+    order: 5;
+    flex: 0 0 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    min-width: 0;
+    border: 1px solid #dbe3ef;
+    border-radius: 13px;
+    background: #fff;
+    padding: 8px;
+  }
+  .workspace-rail.is-menu-open .workspace-rail-preferences {
+    display: grid;
+    order: 6;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    width: 100%;
+  }
+  .workspace-rail.is-menu-open .workspace-rail-preferences > .workspace-rail-section { display: block; grid-column: 1 / -1; }
+  .workspace-rail.is-menu-open .workspace-preference-row > span { display: inline; }
+  .workspace-rail.is-menu-open .workspace-preference-row { justify-content: space-between; }
+  .workspace-rail.is-menu-open .workspace-user-chip { display: flex; grid-column: 1 / -1; }
+  .workspace-app-shell > main { margin: 0 auto !important; }
+
+  .ticket-table-viewport,
+  .task-table-viewport { overflow: visible !important; }
+  #ticketAdminTable,
+  #taskAdminTable {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+    table-layout: auto;
+  }
+  #ticketAdminTable > thead,
+  #taskAdminTable > thead {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  #ticketRows,
+  #taskRows {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+    gap: 12px;
+    padding: 12px;
+  }
+  #ticketRows > tr,
+  #taskRows > tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #d6e2ec;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 8px 22px rgba(18, 50, 77, .06);
+  }
+  #ticketRows > tr > td,
+  #taskRows > tr > td {
+    display: grid;
+    grid-template-columns: minmax(80px, .38fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+    min-width: 0;
+    border-bottom: 1px solid #e7eef4;
+    padding: 11px 12px !important;
+    overflow-wrap: anywhere;
+  }
+  #ticketRows > tr > td[hidden],
+  #taskRows > tr > td[hidden] { display: none !important; }
+  #ticketRows > tr > td::before,
+  #taskRows > tr > td::before {
+    content: attr(data-label);
+    color: #60758b;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1.45;
+  }
+  #ticketRows > tr > td:nth-child(4),
+  #ticketRows > tr > td:nth-child(11),
+  #taskRows > tr > td:nth-child(1),
+  #taskRows > tr > td:nth-child(5) { grid-column: 1 / -1; }
+  #ticketRows > tr > td:nth-child(7) .ticket-assignee-editor { min-width: 0; flex-wrap: wrap; }
+  #ticketRows input,
+  #ticketRows select,
+  #taskRows input,
+  #taskRows select { max-width: 100%; min-width: 0; }
+
+  html.dark #ticketRows > tr,
+  html.dark #taskRows > tr {
+    border-color: #263d50;
+    background: #102136;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, .18);
+  }
+  html.dark #ticketRows > tr > td,
+  html.dark #taskRows > tr > td { border-color: #263d50; }
+  html.dark #ticketRows > tr > td::before,
+  html.dark #taskRows > tr > td::before { color: #91a9bc; }
+}
+
+@media (max-width: 600px) {
+  body > main > header nav { justify-content: flex-start; }
+  #ticketRows,
+  #taskRows { grid-template-columns: minmax(0, 1fr); padding: 8px; }
+  #ticketRows > tr,
+  #taskRows > tr { grid-template-columns: minmax(0, 1fr); }
+  #ticketRows > tr > td,
+  #taskRows > tr > td { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  #ticketRows > tr > td:nth-child(4),
+  #ticketRows > tr > td:nth-child(11),
+  #taskRows > tr > td:nth-child(1),
+  #taskRows > tr > td:nth-child(5) { grid-column: auto; }
+  .workspace-rail.is-menu-open .workspace-rail-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body *, body *::before, body *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* Keep native select menus readable in both themes, including their option list. */
+body select { color-scheme: light; }
+body select option { background: #fff; color: #17243a; }
+html.dark body select { color-scheme: dark; }
+html.dark body select option { background: #111a2b; color: #eaf0ff; }
+html.dark body input:-webkit-autofill,
+html.dark body textarea:-webkit-autofill,
+html.dark body select:-webkit-autofill {
+  -webkit-text-fill-color: #eaf0ff !important;
+  -webkit-box-shadow: 0 0 0 1000px #111a2b inset !important;
+  caret-color: #eaf0ff;
+}
+
+/* Normalize page-header actions so wrapped admin navigation stays level. */
+body > main > header nav {
+  align-items: center;
+  align-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+body > main > header nav > a,
+body > main > header nav > button,
+.task-page-actions > a,
+.task-page-actions > button {
+  flex: 0 1 auto;
+  box-sizing: border-box;
+  min-height: 42px !important;
+  height: 42px;
+  margin: 0;
+  line-height: 1.2 !important;
+  white-space: nowrap;
+}
+#taskAdminHeader { align-items: center; }
+#taskAdminNav { flex: 1 1 620px; justify-content: flex-end; min-width: 0; }
+.workspace-rail-link { font-size: 12px; }
+
+/* Switch the shared navigation to an expandable menu before its links overflow. */
+@media (max-width: 1440px) {
+  .workspace-rail {
+    height: auto;
+    min-height: 58px;
+    overflow: visible;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .workspace-rail-menu-button { display: inline-flex; align-items: center; justify-content: center; }
+  .workspace-rail-nav,
+  .workspace-rail-preferences { display: none; }
+  .workspace-rail.is-menu-open .workspace-rail-nav {
+    display: grid;
+    order: 5;
+    flex: 0 0 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    min-width: 0;
+    border: 1px solid #dbe3ef;
+    border-radius: 13px;
+    background: #fff;
+    padding: 8px;
+  }
+  .workspace-rail.is-menu-open .workspace-rail-preferences {
+    display: grid;
+    order: 6;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    width: 100%;
+  }
+  .workspace-rail.is-menu-open .workspace-rail-preferences > .workspace-rail-section { display: block; grid-column: 1 / -1; }
+  .workspace-rail.is-menu-open .workspace-preference-row > span { display: inline; }
+  .workspace-rail.is-menu-open .workspace-preference-row { justify-content: space-between; }
+  .workspace-rail.is-menu-open .workspace-user-chip { display: flex; grid-column: 1 / -1; }
+  .workspace-app-shell > main { margin: 0 auto !important; }
+  html.dark .workspace-rail.is-menu-open .workspace-rail-nav { border-color: #34435e; background: #111a2b; }
+  html.dark .workspace-rail-menu-button { border-color: #394a68; background: #111a2b; color: #dce6f7; }
+  #taskAdminNav { justify-content: flex-start; }
+}
+
+@media (max-width: 760px) {
+  body > main > header nav { width: 100%; justify-content: flex-start; }
+  #taskAdminNav { flex-basis: 100%; }
+  #taskAdminNav > a,
+  #taskAdminNav > button { flex: 1 1 135px; white-space: normal; }
+  .workspace-rail.is-menu-open .workspace-rail-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Keep employee/assignee suggestions legible and selectable in dark mode. */
+#assistantEmployeeOptions,
+#assistantAssigneeOptions {
+  z-index: 30;
+  max-height: min(220px, 34vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#assistantEmployeeOptions button,
+#assistantAssigneeOptions button { width: 100%; text-align: left; }
+html.dark #assistantAssigneeOptions button[aria-selected="true"] span,
+html.dark #assistantAssigneeOptions button[aria-selected="true"] small { color: #fff !important; }
+
+@media (max-width: 560px) {
+  .workspace-rail.is-menu-open .workspace-rail-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

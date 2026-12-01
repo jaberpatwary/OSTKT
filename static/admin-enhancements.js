@@ -274,6 +274,7 @@
   const columnKey = 'ost-visible-columns-' + kind;
   const defaultColumns = columns.map((_, index) => index);
   const visibleColumns = new Set(storageGet(columnKey, defaultColumns));
+  const mobileTableQuery = window.matchMedia('(max-width: 1280px)');
   columns.forEach((column, index) => {
     const label = column.textContent.trim() || ('Column ' + (index + 1));
     const wrapper = node('label');
@@ -293,8 +294,11 @@
       [...row.children].forEach((cell, index) => { cell.hidden = !visibleColumns.has(index); });
     });
     columns.forEach((column, index) => { column.hidden = !visibleColumns.has(index); });
-    table.style.minWidth = Math.max(620, visibleColumns.size * 140) + 'px';
+    table.style.minWidth = mobileTableQuery.matches
+      ? '0px'
+      : Math.max(taskMode ? 760 : 1200, visibleColumns.size * (taskMode ? 152 : 110)) + 'px';
   }
+  mobileTableQuery.addEventListener('change', applyColumns);
   columnsButton.addEventListener('click', () => {
     const open = columnsMenu.classList.toggle('is-open');
     columnsButton.setAttribute('aria-expanded', String(open));
@@ -865,6 +869,9 @@
       ? (locale === 'bn' ? ['কাজের বিবরণ', 'প্রদানকারী', 'দায়িত্ব দিন', 'অবস্থা', 'কাজ'] : ['Task details', 'Given by', 'Assign to', 'Status', 'Action'])
       : (locale === 'bn' ? ['টিকিট', 'কর্মী', 'বিভাগ', 'সমস্যা', 'Asset tag', 'Priority / SLA', 'Assignee', 'Created by', 'তৈরির সময়', 'Status', 'Action'] : ['Ticket', 'Employee', 'Department', 'Problem', 'Asset tag', 'Priority / SLA', 'Assignee', 'Created by', 'Created', 'Status', 'Action']);
     table.querySelectorAll('thead th').forEach((header, index) => { if (headerLabels[index]) header.textContent = headerLabels[index]; });
+    bodyRows.querySelectorAll('tr').forEach((row) => {
+      [...row.children].forEach((cell, index) => { cell.dataset.label = headerLabels[index] || ''; });
+    });
     const summaryLabels = taskMode
       ? [t('totalTasks'), t('pendingCount'), t('progressCount'), t('doneCount')]
       : [t('totalTickets'), t('pendingCount'), t('doneCount'), t('progressCount'), t('overdueCount'), t('dueSoonCount')];

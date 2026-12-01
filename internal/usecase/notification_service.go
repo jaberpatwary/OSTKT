@@ -216,8 +216,7 @@ func (s *NotificationService) NotifyTaskEvent(ctx context.Context, task domain.T
 	return s.repository.CreateForUsers(ctx, recipients, input)
 }
 
-// NotifyTicketEvent sends immediate ticket creation, assignment, and status
-// alerts to the active assignee and the administrators responsible for triage.
+// NotifyTicketEvent sends ticket alerts only to the active user assigned to it.
 func (s *NotificationService) NotifyTicketEvent(ctx context.Context, ticket domain.Ticket, event, detail string) error {
 	if s.users == nil || s.repository == nil || ticket.ID == 0 {
 		return nil
@@ -284,27 +283,12 @@ func attentionKind(now, dueAt time.Time, window time.Duration) (kind, severity s
 
 func notificationRecipients(users []domain.User, assignee string) []uint {
 	assignee = normalizeAssignedUser(assignee)
-	matchedAgent := false
-	selected := make(map[uint]struct{}, len(users))
-	for _, user := range users {
-		if user.Role == RoleAdmin || user.Role == RoleManager {
-			selected[user.ID] = struct{}{}
-		}
-		if user.Role == RoleAgent && assignee != "" && (normalizeAssignedUser(user.DisplayName) == assignee || normalizeAssignedUser(user.Username) == assignee) {
-			selected[user.ID] = struct{}{}
-			matchedAgent = true
-		}
+	if assignee == "" {
+		return nil
 	}
-	if !matchedAgent {
-		for _, user := range users {
-			if user.Role == RoleAgent {
-				selected[user.ID] = struct{}{}
-			}
-		}
-	}
-	userIDs := make([]uint, 0, len(selected))
+	userIDs := make([]uint, 0, 1)
 	for _, user := range users {
-		if _, ok := selected[user.ID]; ok {
+		if user.Active && (assignee == normalizeAssignedUser(user.DisplayName) || assignee == normalizeAssignedUser(user.Username)) {
 			userIDs = append(userIDs, user.ID)
 		}
 	}
@@ -312,41 +296,11 @@ func notificationRecipients(users []domain.User, assignee string) []uint {
 }
 
 func taskNotificationRecipients(users []domain.User, task domain.Task) []uint {
-	return workNotificationRecipients(users, task.AssignedTo, task.CreatedBy)
+	return notificationRecipients(users, task.AssignedTo)
 }
 
 func ticketNotificationRecipients(users []domain.User, ticket domain.Ticket) []uint {
-	return workNotificationRecipients(users, ticket.AssignedTo, ticket.CreatedBy)
-}
-
-func workNotificationRecipients(users []domain.User, assignee, creatorName string) []uint {
-	assignee = normalizeAssignedUser(assignee)
-	selected := make(map[uint]struct{})
-	for _, user := range users {
-		if user.Role == RoleAdmin || user.Role == RoleManager {
-			selected[user.ID] = struct{}{}
-		}
-		if user.Role == RoleAgent && assignee != "" &&
-			(assignee == normalizeAssignedUser(user.DisplayName) || assignee == normalizeAssignedUser(user.Username)) {
-			selected[user.ID] = struct{}{}
-		}
-	}
-	creator := normalizeAssignedUser(creatorName)
-	if creator != "" {
-		for _, user := range users {
-			if (user.Role == RoleAdmin || user.Role == RoleManager || user.Role == RoleAgent) &&
-				(creator == normalizeAssignedUser(user.DisplayName) || creator == normalizeAssignedUser(user.Username)) {
-				selected[user.ID] = struct{}{}
-			}
-		}
-	}
-	result := make([]uint, 0, len(selected))
-	for _, user := range users {
-		if _, ok := selected[user.ID]; ok {
-			result = append(result, user.ID)
-		}
-	}
-	return result
+	return notificationRecipients(users, ticket.AssignedTo)
 }
 
 func normalizeAssignedUser(value string) string {
@@ -368,4 +322,8 @@ func (s *NotificationService) MarkRead(ctx context.Context, userID, notification
 
 func (s *NotificationService) MarkAllRead(ctx context.Context, userID uint) error {
 	return s.repository.MarkAllRead(ctx, userID)
+}
+
+func (s *NotificationService) ReopenAssignedWork(ctx context.Context, userID uint) error {
+	return s.repository.ReopenAssignedWork(ctx, userID)
 }

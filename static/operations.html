@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#0f172a">
   <title>Operations Workspace · Service Desk</title>
   <script>try { if (localStorage.getItem('ost-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (_) {}</script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <link rel="stylesheet" href="/theme.css?v=20261128-platform1">
+  <link rel="stylesheet" href="/fonts/manrope/index.css">
+  <link rel="stylesheet" href="/fonts/hind-siliguri/index.css">
+  <link rel="stylesheet" href="/tailwind.generated.css?v=20261201-local-ui">
+  <link rel="stylesheet" href="/theme.css?v=20261202-inventory-admin-actions">
   <link rel="stylesheet" href="/premium.css?v=20261128-platform1">
-  <link rel="stylesheet" href="/experience.css?v=20261128-font-nav">
-  <link rel="stylesheet" href="/workspace-design.css?v=20261129-visual-system">
+  <link rel="stylesheet" href="/experience.css?v=20261202-inventory-admin-dashboard">
+  <link rel="stylesheet" href="/workspace-design.css?v=20261201-inventory-dashboard">
+  <link rel="stylesheet" href="/ui-refinements.css?v=20261201-ui-fixes3">
   <style>
     body { font-family: Manrope, "Hind Siliguri", system-ui, sans-serif; }
     .workspace-shell { background: radial-gradient(ellipse at top right, rgb(20 184 166 / .12), transparent 38%), linear-gradient(150deg,#f8fbff,#eef4ff); }
@@ -29,21 +29,24 @@
 <body class="min-h-screen bg-slate-50 text-slate-800">
   <main class="workspace-shell mx-auto min-h-screen max-w-screen-2xl px-4 py-6 sm:px-6 lg:px-8">
     <header class="flex flex-wrap items-center justify-between gap-4">
-      <div><p class="text-xs font-bold uppercase tracking-[.2em] text-teal-600">Service Desk · Operations</p><h1 class="mt-1 text-3xl font-extrabold text-slate-900">Operations workspace</h1><p class="mt-1 text-sm text-slate-500">Services, trusted fixes, equipment, and change planning in one place.</p></div>
+      <div><p id="operationsEyebrow" class="text-xs font-bold uppercase tracking-[.2em] text-teal-600">Service Desk · Operations</p><h1 id="operationsTitle" class="mt-1 text-3xl font-extrabold text-slate-900">Operations workspace</h1><p id="operationsDescription" class="mt-1 text-sm text-slate-500">Services, trusted fixes, equipment, and change planning in one place.</p></div>
       <nav class="flex flex-wrap gap-2" aria-label="Main navigation">
         <a href="/dashboard" class="rounded-xl border border-slate-300 bg-white/80 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-white">Dashboard</a>
         <a href="/admin" class="rounded-xl border border-slate-300 bg-white/80 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-white">Tickets</a>
         <a href="/admin/tasks" class="rounded-xl border border-slate-300 bg-white/80 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-white">Tasks</a>
+        <a id="inventoryAdminLink" data-roles="admin,manager" href="/admin/inventory" class="hidden rounded-xl border border-teal-300 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-100">Inventory admin</a>
+        <a id="inventoryWorkspaceLink" href="/inventory" class="hidden rounded-xl border border-teal-300 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-100">Back to inventory</a>
         <button data-theme-toggle type="button" class="rounded-xl border border-slate-300 bg-white/80 px-3 py-2 text-sm font-semibold text-slate-700">Dark mode</button>
       </nav>
     </header>
 
     <div id="notice" role="status" aria-live="polite" class="mt-5 hidden rounded-xl border p-3 text-sm"></div>
     <section class="mt-6 rounded-3xl border border-slate-200 bg-white/75 p-3 shadow-xl shadow-slate-900/5 backdrop-blur sm:p-5">
-      <div class="flex flex-wrap gap-2" role="tablist" aria-label="Operations modules">
+      <div id="operationsTabs" class="flex flex-wrap gap-2" role="tablist" aria-label="Operations modules">
         <button class="workspace-tab rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600" role="tab" id="tab-services" aria-controls="panel-services" aria-selected="true" data-tab="services">Service catalog</button>
         <button class="workspace-tab rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600" role="tab" id="tab-knowledge" aria-controls="panel-knowledge" aria-selected="false" data-tab="knowledge">Knowledge base</button>
-        <button class="workspace-tab rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600" role="tab" id="tab-assets" aria-controls="panel-assets" aria-selected="false" data-tab="assets">Assets</button>
+        <button class="workspace-tab rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600" role="tab" id="tab-inventory" aria-controls="panel-inventory" aria-selected="false" data-tab="inventory">Inventory</button>
+        <button class="workspace-tab rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600" role="tab" id="tab-assets" aria-controls="panel-assets" aria-selected="false" data-tab="assets">Asset register</button>
         <button class="workspace-tab rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600" role="tab" id="tab-changes" aria-controls="panel-changes" aria-selected="false" data-tab="changes">Change requests</button>
         <button class="workspace-tab rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600" role="tab" id="tab-incidents" aria-controls="panel-incidents" aria-selected="false" data-tab="incidents">Incidents &amp; problems</button>
       </div>
@@ -76,8 +79,151 @@
         </form>
       </section>
 
+      <section id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory" class="mt-5 hidden">
+        <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+          <div><p class="text-xs font-extrabold uppercase tracking-[.16em] text-teal-600">EQUIPMENT · ISSUE · RETURN</p><h2 class="mt-1 text-2xl font-extrabold text-slate-900">Inventory issue desk</h2><p class="mt-1 max-w-3xl text-sm leading-6 text-slate-500">Check availability, choose a person from your employee directory, and record equipment handover. Laptops and PCs are tracked by asset tag.</p></div>
+          <div class="flex flex-wrap gap-2"><a id="inventoryAdminPageLink" data-managers href="/admin/inventory" class="hidden rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">Open Inventory Admin</a><button type="button" id="inventoryRefresh" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">↻ Refresh</button></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" aria-label="Inventory summary">
+          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Total units</p><strong id="inventoryTotalUnits" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
+          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Available</p><strong id="inventoryAvailableUnits" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
+          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-blue-700">Issued</p><strong id="inventoryIssuedUnits" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
+          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-amber-700">Active assignments</p><strong id="inventoryActiveAllocations" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
+          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-rose-700">Overdue loans</p><strong id="inventoryOverdueLoans" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
+          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-orange-700">Low stock items</p><strong id="inventoryLowStockItems" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
+        </div>
+
+        <section class="record-card mt-5 overflow-hidden" aria-labelledby="inventoryCategoryHeading">
+          <div class="border-b border-slate-200 p-4"><h3 id="inventoryCategoryHeading" class="text-lg font-extrabold text-slate-900">Equipment dashboard</h3><p class="mt-1 text-xs text-slate-500">See availability by item type, then issue stock to a person from your employee directory.</p></div>
+          <div id="inventoryCategoryBreakdown" class="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4" aria-live="polite"></div>
+        </section>
+
+        <section id="inventoryAdminOverview" class="hidden mt-5 grid gap-4 xl:grid-cols-2" aria-label="Inventory administration overview">
+          <article class="record-card overflow-hidden">
+            <div class="flex items-start justify-between gap-3 border-b border-slate-200 p-4"><div><h3 class="text-base font-extrabold text-slate-900">Low stock watch</h3><p class="mt-1 text-xs text-slate-500">Items at or below their configured reorder threshold</p></div><a href="#inventoryItemsHeading" class="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700">All stock</a></div>
+            <div id="inventoryLowStockList" class="grid gap-2 p-4" aria-live="polite"></div>
+            <p id="inventoryLowStockEmpty" class="hidden px-4 pb-4 text-sm text-emerald-700">All shared equipment is above its low-stock threshold.</p>
+          </article>
+          <article class="record-card overflow-hidden">
+            <div class="flex items-start justify-between gap-3 border-b border-slate-200 p-4"><div><h3 class="text-base font-extrabold text-slate-900">Overdue equipment loans</h3><p class="mt-1 text-xs text-slate-500">Temporary assignments past their return date</p></div><a href="#inventoryAllocationsHeading" class="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700">Review loans</a></div>
+            <div id="inventoryOverdueList" class="grid gap-2 p-4" aria-live="polite"></div>
+            <p id="inventoryOverdueEmpty" class="hidden px-4 pb-4 text-sm text-emerald-700">No overdue temporary equipment loans.</p>
+          </article>
+          <div class="record-card flex flex-wrap items-center gap-2 p-4 xl:col-span-2">
+            <strong class="mr-auto text-sm text-slate-800">Inventory management</strong>
+            <button type="button" id="inventoryAdminRegisterAction" class="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white">Register an item</button>
+            <button type="button" id="inventoryAdminLaptopAction" class="rounded-lg border border-indigo-300 bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700">Register a laptop</button>
+            <button type="button" id="inventoryAdminPCAction" class="rounded-lg border border-indigo-300 px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-50">Register a PC</button>
+            <button type="button" id="inventoryAdminRestockAction" class="rounded-lg border border-teal-300 bg-teal-600 px-3 py-2 text-xs font-bold text-white hover:bg-teal-700">Receive stock</button>
+            <span class="text-xs text-slate-500">Changes are recorded in recent activity below.</span>
+          </div>
+        </section>
+
+        <div id="inventoryError" role="alert" class="mt-4 hidden rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800"></div>
+        <details id="inventoryAdminPanel" data-managers class="record-card mt-5 hidden overflow-hidden">
+          <summary id="inventoryAdminPanelSummary" class="inventory-admin-summary cursor-pointer border-b border-slate-200 p-4 text-base font-extrabold text-slate-900">Inventory tools <span class="text-xs font-medium text-slate-500">AI/photo entry, item registration, and stock updates</span></summary>
+        <section class="inventory-assistant-card" aria-labelledby="inventoryAssistantTitle">
+          <header class="inventory-assistant-heading"><span class="inventory-assistant-mark" aria-hidden="true">✦</span><div><h2 id="inventoryAssistantTitle">Inventory entry assistant</h2><p>Type a stock update or attach a photo. Clear text entries work without an AI API.</p></div><span class="inventory-assistant-status">TEXT READY · PHOTO VISION</span></header>
+          <div id="inventoryAssistantMessages" class="inventory-assistant-messages" aria-live="polite"><p class="inventory-assistant-bubble inventory-assistant-bot">Try “10 Logitech keyboards received” or “add 3 monitors to stock”. Laptops and PCs need one visible asset tag each.</p></div>
+          <form id="inventoryAssistantForm" class="inventory-assistant-composer">
+            <label class="inventory-assistant-attach" for="inventoryAssistantImage">＋ Photo</label><input id="inventoryAssistantImage" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only">
+            <div class="inventory-assistant-entry"><label class="sr-only" for="inventoryAssistantInput">Describe the inventory item or stock update</label><textarea id="inventoryAssistantInput" rows="1" maxlength="1200" placeholder="e.g. Add 10 Logitech wireless keyboards to stock…"></textarea><small id="inventoryAssistantImageName" class="hidden"></small></div>
+            <button id="inventoryAssistantSend" type="submit" class="inventory-assistant-send">Add entry ↑</button>
+          </form>
+          <p class="inventory-assistant-footnote">Photo reading uses the configured vision service. Check the activity list after each entry. Manual register and stock forms remain below.</p>
+        </section>
+          <div class="grid gap-4 p-4 xl:grid-cols-2">
+          <form id="inventoryItemForm" data-managers class="record-card hidden grid gap-3 p-4 sm:grid-cols-2">
+            <div class="sm:col-span-2"><h3 class="text-base font-extrabold text-slate-900">Register item</h3><p class="mt-1 text-xs text-slate-500">Add starting stock. Register each laptop or PC separately with its own asset tag.</p></div>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">Category<select name="category" id="inventoryNewCategory" class="field" required><option value="keyboard">Keyboard</option><option value="mouse">Mouse</option><option value="headphone">Headphone</option><option value="webcam">Webcam</option><option value="monitor">Monitor</option><option value="ssd">SSD</option><option value="hdd">HDD</option><option value="laptop">Laptop · individually tracked</option><option value="pc">Desktop PC · individually tracked</option><option value="other">Other</option></select></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">Item name<input name="name" class="field" placeholder="e.g. Wireless keyboard" required maxlength="160"></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">Manufacturer<input name="manufacturer" class="field" placeholder="Optional" maxlength="100"></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">Model<input name="model" class="field" placeholder="Model or product family" maxlength="100"></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">SKU / internal code<input name="sku" class="field" placeholder="Optional" maxlength="60"></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">Starting quantity<input name="total_quantity" id="inventoryInitialQuantity" class="field" type="number" min="1" max="1000000" value="1" required></label>
+            <label id="inventoryMinStockField" class="inventory-min-stock-field grid gap-1 text-xs font-bold text-slate-600">Low-stock alert at<input name="minimum_stock" class="field" type="number" min="0" max="1000000" value="2" required></label>
+            <label class="inventory-serialized-field hidden grid gap-1 text-xs font-bold text-slate-600">Asset tag<input name="asset_tag" id="inventoryAssetTag" class="field" placeholder="e.g. LAP-000123" maxlength="60"></label>
+            <label class="inventory-serialized-field hidden grid gap-1 text-xs font-bold text-slate-600">Serial number<input name="serial_number" class="field" placeholder="Optional" maxlength="120"></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600 sm:col-span-2">Notes<textarea name="notes" class="field" placeholder="Condition, location, or purchase notes" maxlength="2000" rows="2"></textarea></label>
+            <button type="submit" class="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 sm:col-span-2">Register item</button>
+          </form>
+          <form id="inventoryStockForm" data-managers class="record-card hidden grid gap-3 p-4 sm:grid-cols-2">
+            <div class="sm:col-span-2"><h3 class="text-base font-extrabold text-slate-900">Add stock</h3><p class="mt-1 text-xs text-slate-500">Record received units. Every stock addition is saved in the movement history.</p></div>
+            <label class="grid gap-1 text-xs font-bold text-slate-600 sm:col-span-2">Inventory item<select id="inventoryStockItem" class="field" required></select></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">Quantity received<input name="quantity" class="field" type="number" min="1" max="1000000" value="1" required></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">Note<input name="notes" class="field" placeholder="Supplier or delivery reference" maxlength="1000"></label>
+            <button type="submit" class="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-800 sm:col-span-2">Add received stock</button>
+          </form>
+          </div>
+        </details>
+
+        <section class="record-card mt-5 overflow-hidden" aria-labelledby="inventoryItemsHeading">
+          <div class="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-end sm:justify-between">
+            <div><h3 id="inventoryItemsHeading" class="text-lg font-extrabold text-slate-900">Equipment available to issue</h3><p id="inventoryStockSummary" class="mt-1 text-xs text-slate-500" aria-live="polite">Loading inventory…</p></div>
+            <div class="grid gap-2 sm:grid-cols-2">
+              <label class="sr-only" for="inventorySearch">Search inventory</label><input id="inventorySearch" class="field" type="search" placeholder="Search name, model, tag, employee…">
+              <label class="sr-only" for="inventoryCategoryFilter">Filter inventory category</label><select id="inventoryCategoryFilter" class="field"><option value="">All categories</option><option value="laptop">Laptops</option><option value="pc">Desktop PCs</option><option value="monitor">Monitors</option><option value="keyboard">Keyboards</option><option value="mouse">Mice</option><option value="headphone">Headphones</option><option value="webcam">Webcams</option><option value="ssd">SSDs</option><option value="hdd">HDDs</option><option value="other">Other</option></select>
+            </div>
+          </div>
+          <div id="inventoryTrackedSection" class="border-b border-slate-200">
+            <div class="px-4 pt-4"><h4 id="inventoryTrackedItemsHeading" class="font-extrabold text-slate-800">Individually tracked computers</h4><p id="inventoryTrackedItemsSummary" class="mt-1 text-xs text-slate-500" aria-live="polite">Laptops and desktop PCs are tracked one device per asset tag.</p></div>
+            <div id="inventoryTrackedItemsList" class="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3" aria-live="polite"></div>
+            <p id="inventoryTrackedItemsEmpty" class="hidden px-4 py-6 text-center text-sm text-slate-500">No tagged computers match this search.</p>
+          </div>
+          <div id="inventoryOtherItemsSection">
+            <div class="px-4 pt-4"><h4 id="inventoryOtherItemsHeading" class="font-extrabold text-slate-800">Shared equipment</h4><p id="inventoryItemsSummary" class="mt-1 text-xs text-slate-500" aria-live="polite">Monitors, storage, peripherals, and other shared stock</p></div>
+            <div id="inventoryItemsList" class="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3" aria-live="polite"></div>
+            <p id="inventoryItemsEmpty" class="hidden px-4 py-6 text-center text-sm text-slate-500">No other equipment matches this search.</p>
+          </div>
+          <p id="inventoryNoStockResults" class="hidden px-4 py-8 text-center text-sm text-slate-500">No inventory items match this search. Admins can register stock from Inventory Admin.</p>
+        </section>
+
+        <section id="inventoryIssueWorkspace" class="record-card mt-5 hidden p-4" aria-labelledby="inventoryIssueHeading">
+          <div class="mb-3 flex items-start justify-between gap-3"><div><h3 id="inventoryIssueHeading" class="text-lg font-extrabold text-slate-900">Issue inventory to an employee</h3><p id="inventoryIssueItemLabel" class="mt-1 text-sm text-teal-700"></p></div><button id="inventoryIssueCancel" type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Close</button></div>
+          <form id="inventoryIssueForm" class="grid gap-3 sm:grid-cols-2">
+            <input name="item_id" id="inventoryIssueItemId" type="hidden">
+            <div class="relative grid gap-1"><label for="inventoryEmployeeName" class="text-xs font-bold text-slate-600">Employee name</label><input id="inventoryEmployeeName" name="employee_name" class="field" autocomplete="off" placeholder="Search and select an employee name or ID" required maxlength="160" aria-autocomplete="list" aria-controls="inventoryEmployeeSuggestions" aria-expanded="false"><div id="inventoryEmployeeSuggestions" class="inventory-employee-suggestions absolute inset-x-0 top-full z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border p-1 shadow-xl" role="listbox"></div></div>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">Employee ID<input id="inventoryEmployeeId" name="employee_id" class="field" placeholder="Filled from employee directory" maxlength="80" readonly></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600 sm:col-span-2">Department<input id="inventoryEmployeeDepartment" name="department" class="field" placeholder="Filled from employee directory" maxlength="120" readonly></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">Issue type<select id="inventoryAssignmentType" name="assignment_type" class="field"><option value="permanent">Permanent assignment</option><option value="temporary">Temporary loan</option></select></label>
+            <label id="inventoryDueDateField" class="hidden grid gap-1 text-xs font-bold text-slate-600">Expected return date<input name="due_date" id="inventoryDueDate" class="field" type="date"></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">Quantity<input name="quantity" id="inventoryIssueQuantity" class="field" type="number" min="1" value="1" required></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">Related ticket (optional)<input name="ticket_number" class="field" placeholder="TKT-000123" maxlength="40"></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600 sm:col-span-2">Issue note<textarea name="notes" class="field" placeholder="Condition at handover, accessories included, or other details" maxlength="1000" rows="2"></textarea></label>
+            <button id="inventoryIssueSubmit" class="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 sm:col-span-2">Confirm issue</button>
+          </form>
+        </section>
+
+        <section class="record-card mt-5 overflow-hidden" aria-labelledby="inventoryAllocationsHeading">
+          <div class="border-b border-slate-200 p-4"><h3 id="inventoryAllocationsHeading" class="text-lg font-extrabold text-slate-900">Current assignments and loans</h3><p id="inventoryIssuesSummary" class="mt-1 text-xs text-slate-500">Items currently with employees</p></div>
+          <p id="inventoryIssuesNoResults" class="hidden px-4 py-6 text-center text-sm text-slate-500">No active assignments or loans match this filter.</p>
+          <div id="inventoryLaptopPermanentGroup">
+          <div class="border-b border-slate-200 p-4"><h4 class="font-extrabold text-slate-800">Permanent laptop and PC assignments</h4><p id="inventoryLaptopPermanentSummary" class="mt-1 text-xs text-slate-500"></p></div>
+          <div id="inventoryLaptopPermanentList" class="grid gap-3 p-4 lg:grid-cols-2" aria-live="polite"></div>
+          <p id="inventoryLaptopPermanentEmpty" class="hidden px-4 py-5 text-center text-sm text-slate-500">No laptops or PCs are permanently assigned.</p>
+          </div>
+          <div id="inventoryLaptopTemporaryGroup">
+          <div class="border-y border-slate-200 p-4"><h4 class="font-extrabold text-slate-800">Temporary laptop and PC loans</h4><p id="inventoryLaptopTemporarySummary" class="mt-1 text-xs text-slate-500"></p></div>
+          <div id="inventoryLaptopTemporaryList" class="grid gap-3 p-4 lg:grid-cols-2" aria-live="polite"></div>
+          <p id="inventoryLaptopTemporaryEmpty" class="hidden px-4 py-5 text-center text-sm text-slate-500">No laptops or PCs are currently on temporary loan.</p>
+          </div>
+          <div id="inventoryOtherIssuesGroup">
+          <div class="border-y border-slate-200 p-4"><h4 class="font-extrabold text-slate-800">Peripheral and storage assignments</h4><p id="inventoryOtherIssuesSummary" class="mt-1 text-xs text-slate-500"></p></div>
+          <div id="inventoryOtherIssuesList" class="grid gap-3 p-4 lg:grid-cols-2" aria-live="polite"></div>
+          <p id="inventoryOtherIssuesEmpty" class="hidden px-4 py-5 text-center text-sm text-slate-500">No other equipment is currently issued.</p>
+          </div>
+        </section>
+
+        <details id="inventoryMovementsDetails" class="record-card mt-5 overflow-hidden">
+          <summary class="cursor-pointer list-none p-4 text-base font-extrabold text-slate-900">Recent inventory activity <span class="ml-2 text-xs font-medium text-slate-500">Last 30 stock, issue, and return movements</span></summary>
+          <div id="inventoryMovementsList" class="grid gap-2 border-t border-slate-200 p-4" aria-live="polite"></div>
+          <p id="inventoryMovementsEmpty" class="hidden px-4 py-6 text-sm text-slate-500">Inventory activity will appear here.</p>
+        </details>
+      </section>
+
       <section id="panel-assets" role="tabpanel" aria-labelledby="tab-assets" class="mt-5 hidden">
-        <div class="mb-4"><h2 class="text-xl font-extrabold text-slate-900">Equipment register</h2><p class="text-sm text-slate-500">Track laptops, network devices, peripherals, and their current owner.</p></div>
+        <div class="mb-4"><h2 class="text-xl font-extrabold text-slate-900">Existing asset register</h2><p class="text-sm text-slate-500">This keeps the existing individual asset records. Use the Inventory tab for shared stock counts and tracked issue/return history.</p></div>
         <label class="sr-only" for="assetSearch">Search assets</label><input id="assetSearch" class="field" type="search" placeholder="Search tag, device, serial number, or employee…">
         <div id="assetsList" class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3"></div>
         <form id="assetForm" data-managers class="record-card mt-5 hidden grid gap-3 sm:grid-cols-2">
@@ -127,13 +273,34 @@
         <div id="incidentsList" class="mt-4 grid gap-3 lg:grid-cols-2"></div>
       </section>
     </section>
-    <p class="mt-4 text-center text-xs text-slate-500">Changes are recorded in the shared operations database and use the same sign-in, CSRF, role, and audit controls as ticket administration.</p>
+    <p id="operationsFootnote" class="mt-4 text-center text-xs text-slate-500">Changes are recorded in the shared operations database and use the same sign-in, CSRF, role, and audit controls as ticket administration.</p>
   </main>
-  <script src="/theme.js?v=20261129-visual-v2"></script>
+  <script src="/theme.js?v=20261201-inventory-globalnav"></script>
   <script>
   (() => {
     'use strict';
     const $ = (id) => document.getElementById(id);
+    const currentPath = location.pathname.replace(/\/+$/, '');
+    const standaloneInventory = currentPath === '/inventory';
+    const inventoryAdminPanel = currentPath === '/admin/inventory';
+    const inventoryPageMode = standaloneInventory || inventoryAdminPanel;
+    if (inventoryPageMode) {
+      document.body.classList.add('inventory-standalone');
+      if (standaloneInventory) document.body.classList.add('inventory-main-panel');
+      if (inventoryAdminPanel) document.body.classList.add('inventory-admin-panel');
+      document.title = inventoryAdminPanel ? 'Inventory Admin Panel · Service Desk' : 'Inventory Issue Desk · Service Desk';
+      $('operationsEyebrow').textContent = inventoryAdminPanel ? 'ADMINISTRATION · EQUIPMENT CONTROL' : 'SERVICE DESK · EQUIPMENT CONTROL';
+      $('operationsTitle').textContent = inventoryAdminPanel ? 'Inventory Admin Panel' : 'Inventory Issue Desk';
+      $('operationsDescription').textContent = inventoryAdminPanel ? 'Inventory control center · stock health, low-stock alerts, computer loans, registration, restock, and activity.' : 'Find available equipment, issue it to employees, and track assignments and returns.';
+      document.querySelectorAll('[role="tabpanel"]').forEach((panel) => panel.classList.toggle('hidden', panel.id !== 'panel-inventory'));
+      document.querySelectorAll('[data-tab]').forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.tab === 'inventory')));
+      if (inventoryAdminPanel) {
+        $('inventoryAdminOverview').classList.remove('hidden');
+        $('inventoryAdminPanel').open = true;
+        $('inventoryMovementsDetails').open = true;
+        $('inventoryAdminPageLink').classList.add('hidden');
+      }
+    }
     let canManage = false;
     const notice = (text, error = false) => {
       const box = $('notice'); box.textContent = text; box.className = 'mt-5 rounded-xl border p-3 text-sm ' + (error ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-emerald-300 bg-emerald-50 text-emerald-800');
@@ -186,12 +353,15 @@
     const loadAssets = errorHandler(async () => { const data = await api('/api/platform/assets?q=' + encodeURIComponent($('assetSearch').value)); $('assetsList').innerHTML = data.assets.length ? data.assets.map(assetCard).join('') : '<p class="text-sm text-slate-500">No assets match this search.</p>'; });
     const loadChanges = errorHandler(async () => { const data = await api('/api/platform/changes'); $('changesList').innerHTML = data.changes.length ? data.changes.map(changeCard).join('') : '<p class="text-sm text-slate-500">No change requests yet.</p>'; });
     const loadIncidents = errorHandler(async () => { const data = await api('/api/platform/incidents?type=' + encodeURIComponent($('incidentTypeFilter').value)); $('incidentsList').innerHTML = data.records.length ? data.records.map(incidentCard).join('') : '<p class="text-sm text-slate-500">No matching incident or problem records.</p>'; });
-    const refresh = async () => { await Promise.all([loadServices(),loadArticles(),loadAssets(),loadChanges(),loadIncidents()]); };
+    const refresh = async () => { await Promise.all([loadServices(),loadArticles(),loadAssets(),loadChanges(),loadIncidents()]); window.dispatchEvent(new Event('inventory:refresh')); };
 
     document.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => {
       document.querySelectorAll('[data-tab]').forEach((tab) => tab.setAttribute('aria-selected', String(tab === button)));
       document.querySelectorAll('[role="tabpanel"]').forEach((panel) => panel.classList.toggle('hidden', panel.id !== 'panel-' + button.dataset.tab));
     }));
+    const requestedTab = inventoryPageMode ? 'inventory' : new URLSearchParams(location.search).get('tab');
+    const requestedButton = requestedTab && [...document.querySelectorAll('[data-tab]')].find((button) => button.dataset.tab === requestedTab);
+    if (requestedButton) requestedButton.click();
     document.querySelectorAll('[data-refresh]').forEach((button) => button.addEventListener('click', refresh));
     $('knowledgeSearch').addEventListener('input', () => { clearTimeout(window.knowledgeTimer); window.knowledgeTimer = setTimeout(loadArticles, 250); });
     $('assetSearch').addEventListener('input', () => { clearTimeout(window.assetTimer); window.assetTimer = setTimeout(loadAssets, 250); });
@@ -215,10 +385,41 @@
     api('/api/auth/me').then((data) => {
       window.operationsUser=data.user;
       canManage=['admin','manager'].includes(data.user?.role);
+      $('inventoryAdminLink').classList.toggle('hidden', !canManage || inventoryAdminPanel);
+      $('inventoryWorkspaceLink').classList.toggle('hidden', !canManage || !inventoryAdminPanel);
       document.querySelectorAll('[data-managers]').forEach((form) => form.classList.toggle('hidden',!canManage));
       refresh();
     }).catch(() => { canManage=false; refresh(); });
   })();
   </script>
+  <script src="/inventory.js?v=20261202-inventory-equipment"></script>
+  <style>
+    body.inventory-standalone #operationsTabs,
+    body.inventory-standalone #operationsFootnote,
+    body.inventory-standalone #inventoryAdminLink,
+    body.inventory-standalone #panel-services,
+    body.inventory-standalone #panel-knowledge,
+    body.inventory-standalone #panel-assets,
+    body.inventory-standalone #panel-changes,
+    body.inventory-standalone #panel-incidents { display: none !important; }
+    body:not(.inventory-admin-panel) #inventoryAdminPanel { display: none !important; }
+    .inventory-category-card { background: rgba(15, 23, 42, .72); color: #e2e8f0; }
+    .inventory-category-card:focus-visible { outline: 3px solid #2dd4bf; outline-offset: 2px; }
+    .inventory-category-card strong { color: #f8fafc; }
+    .inventory-category-card p { color: #a9b8cc; }
+    html:not(.dark) .inventory-category-card { background: #fff; color: #1e293b; }
+    html:not(.dark) .inventory-category-card strong { color: #0f172a; }
+    html:not(.dark) .inventory-category-card p { color: #64748b; }
+    .inventory-employee-suggestions { background: #111c2e; border-color: #334155; }
+    .inventory-employee-suggestions [role="option"] { color: #e2e8f0; }
+    .inventory-employee-suggestions [role="option"]:hover,
+    .inventory-employee-suggestions [role="option"][aria-selected="true"] { background: #173a43; }
+    .inventory-employee-suggestions [role="option"] small { color: #9fb0c8; }
+    html:not(.dark) .inventory-employee-suggestions { background: #fff; border-color: #cbd5e1; }
+    html:not(.dark) .inventory-employee-suggestions [role="option"] { color: #1e293b; }
+    html:not(.dark) .inventory-employee-suggestions [role="option"]:hover,
+    html:not(.dark) .inventory-employee-suggestions [role="option"][aria-selected="true"] { background: #ccfbf1; }
+    html:not(.dark) .inventory-employee-suggestions [role="option"] small { color: #64748b; }
+  </style>
 </body>
 </html>

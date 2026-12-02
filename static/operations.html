@@ -82,7 +82,7 @@
       <section id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory" class="mt-5 hidden">
         <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div><p class="text-xs font-extrabold uppercase tracking-[.16em] text-teal-600">EQUIPMENT · ISSUE · RETURN</p><h2 class="mt-1 text-2xl font-extrabold text-slate-900">Inventory issue desk</h2><p class="mt-1 max-w-3xl text-sm leading-6 text-slate-500">Check availability, choose a person from your employee directory, and record equipment handover. Laptops and PCs are tracked by asset tag.</p></div>
-          <div class="flex flex-wrap gap-2"><a id="inventoryAdminPageLink" data-managers href="/admin/inventory" class="hidden rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">Open Inventory Admin</a><button type="button" id="inventoryRefresh" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">↻ Refresh</button></div>
+          <div class="flex flex-wrap gap-2"><a id="inventoryAdminPageLink" data-managers href="/admin/inventory" class="hidden rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">Open Inventory Admin</a><a href="#inventoryMovementsDetails" class="rounded-xl border border-teal-400/40 bg-teal-50 px-4 py-2.5 text-sm font-semibold text-teal-800 hover:bg-teal-100 dark:bg-teal-400/10 dark:text-teal-200 dark:hover:bg-teal-400/20">Issue history ↓</a><button type="button" id="inventoryRefresh" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">↻ Refresh</button></div>
         </div>
 
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" aria-label="Inventory summary">
@@ -215,8 +215,8 @@
           </div>
         </section>
 
-        <details id="inventoryMovementsDetails" class="record-card mt-5 overflow-hidden">
-          <summary class="cursor-pointer list-none p-4 text-base font-extrabold text-slate-900">Recent inventory activity <span class="ml-2 text-xs font-medium text-slate-500">Last 30 stock, issue, and return movements</span></summary>
+        <details id="inventoryMovementsDetails" open class="record-card mt-5 overflow-hidden">
+          <summary class="cursor-pointer list-none p-4 text-base font-extrabold text-slate-900">Issue and stock history <span class="ml-2 text-xs font-medium text-slate-500">Latest 30 stock, issue, return, and removal records</span></summary>
           <div id="inventoryMovementsList" class="grid gap-2 border-t border-slate-200 p-4" aria-live="polite"></div>
           <p id="inventoryMovementsEmpty" class="hidden px-4 py-6 text-sm text-slate-500">Inventory activity will appear here.</p>
         </details>

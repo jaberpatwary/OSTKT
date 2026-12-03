@@ -34,6 +34,7 @@ services:
       ATTACHMENT_DIR: /data/attachments
       BACKUP_DIR: /backups
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      OFFSITE_BACKUP_REQUIRED: ${OFFSITE_BACKUP_REQUIRED:-false}
       APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Dhaka}
       SLA_BUSINESS_HOURS: ${SLA_BUSINESS_HOURS:-false}
       SLA_BUSINESS_START: ${SLA_BUSINESS_START:-09:00}
@@ -58,7 +59,7 @@ services:
       - ticket-attachments:/data/attachments
       - ticket-backups:/backups:ro
     ports:
-      - "18080:8080"
+      - "127.0.0.1:18080:8080"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
       interval: 15s
@@ -84,6 +85,14 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      RESTIC_KEEP_DAILY: ${RESTIC_KEEP_DAILY:-30}
+      OFFSITE_BACKUP_REQUIRED: ${OFFSITE_BACKUP_REQUIRED:-false}
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
     volumes:
       - ticket-attachments:/attachments:ro
       - ticket-backups:/backups
@@ -104,10 +113,57 @@ services:
       PGUSER: ticket_app
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       CONFIRM_RESTORE: ${CONFIRM_RESTORE:-}
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
     volumes:
       - ticket-attachments:/attachments
       - ticket-backups:/backups
     entrypoint: ["/bin/sh", "/scripts/restore.sh"]
+
+  restore-check-db:
+    image: postgres:16-alpine
+    container_name: auto-ticket-system-restore-check-db
+    profiles: ["backup-verify"]
+    environment:
+      POSTGRES_DB: restore_check
+      POSTGRES_USER: ticket_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ticket_app -d restore_check"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  backup-verify:
+    build:
+      context: .
+      dockerfile: Dockerfile.backup
+    image: auto-ticket-system-backup:local
+    profiles: ["backup-verify"]
+    depends_on:
+      restore-check-db:
+        condition: service_healthy
+    environment:
+      PGHOST: restore-check-db
+      PGPORT: "5432"
+      PGDATABASE: restore_check
+      PGUSER: ticket_app
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+    volumes:
+      - ticket-backups:/backups:ro
+    entrypoint: ["/bin/sh", "/scripts/verify-backup.sh"]
 
   jenkins:
     build:

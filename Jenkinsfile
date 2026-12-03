@@ -26,6 +26,12 @@ pipeline {
             }
         }
 
+        stage('Validate operations scripts') {
+            steps {
+                sh 'for script in scripts/backup.sh scripts/restore.sh scripts/verify-backup.sh; do sh -n "$script" || exit 1; done'
+            }
+        }
+
         stage('Test') {
             steps {
                 sh 'go test ./...'

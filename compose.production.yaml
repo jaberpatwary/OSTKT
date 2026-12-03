@@ -1,0 +1,50 @@
+services:
+  app:
+    environment:
+      GIN_MODE: release
+      SESSION_COOKIE_SECURE: "true"
+      OFFSITE_BACKUP_REQUIRED: "true"
+      TRUSTED_PROXIES: ${CADDY_PROXY_IP:-10.250.250.2}
+    networks:
+      - default
+      - proxy
+
+  backup:
+    environment:
+      OFFSITE_BACKUP_REQUIRED: "true"
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:?Set RESTIC_REPOSITORY in .env before starting production}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:?Set RESTIC_PASSWORD in .env before starting production}
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: auto-ticket-system-caddy
+    restart: unless-stopped
+    profiles: ["production"]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env before starting production}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env before starting production}
+    networks:
+      proxy:
+        ipv4_address: ${CADDY_PROXY_IP:-10.250.250.2}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  caddy-data:
+  caddy-config:
+
+networks:
+  default: {}
+  proxy:
+    ipam:
+      config:
+        - subnet: ${CADDY_PROXY_SUBNET:-10.250.250.0/24}

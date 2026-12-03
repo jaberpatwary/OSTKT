@@ -38,7 +38,9 @@ func NewWorkActivityRepository(db *gorm.DB) *WorkActivityRepository {
 }
 
 func (r *WorkActivityRepository) Migrate() error {
-	return r.db.AutoMigrate(&workActivityRecord{})
+	return applySchemaMigration(r.db, "work_activity.0001_initial_schema", func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&workActivityRecord{})
+	})
 }
 
 func (r *WorkActivityRepository) Create(ctx context.Context, activity *domain.WorkActivity) error {

@@ -39,7 +39,9 @@ func NewNotificationRepository(db *gorm.DB) *NotificationRepository {
 }
 
 func (r *NotificationRepository) Migrate() error {
-	return r.db.AutoMigrate(&notificationRecord{})
+	return applySchemaMigration(r.db, "notifications.0001_initial_schema", func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&notificationRecord{})
+	})
 }
 
 func (r *NotificationRepository) CreateForUsers(ctx context.Context, userIDs []uint, input domain.NotificationInput) error {

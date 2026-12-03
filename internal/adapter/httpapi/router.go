@@ -180,23 +180,25 @@ func toView(ticket domain.Ticket, emailQueued bool) ticketView {
 }
 
 type Handler struct {
-	tickets             TicketUseCase
-	healthCheck         func(context.Context) error
-	tasks               TaskUseCase
-	security            SecurityUseCase
-	notifications       NotificationUseCase
-	activities          ActivityUseCase
-	attachments         AttachmentUseCase
-	platform            PlatformUseCase
-	backupDir           string
-	backupInterval      time.Duration
-	emailWebhookSecret  string
-	sessionCookieSecure bool
-	loginMu             sync.Mutex
-	loginFailures       map[string]loginRateEntry
-	assistant           *groqapi.Client
-	assistantMu         sync.Mutex
-	assistantRates      map[string]assistantRateEntry
+	tickets               TicketUseCase
+	healthCheck           func(context.Context) error
+	tasks                 TaskUseCase
+	security              SecurityUseCase
+	notifications         NotificationUseCase
+	activities            ActivityUseCase
+	attachments           AttachmentUseCase
+	platform              PlatformUseCase
+	backupDir             string
+	backupInterval        time.Duration
+	offsiteBackupRequired bool
+	emailStatus           string
+	emailWebhookSecret    string
+	sessionCookieSecure   bool
+	loginMu               sync.Mutex
+	loginFailures         map[string]loginRateEntry
+	assistant             *groqapi.Client
+	assistantMu           sync.Mutex
+	assistantRates        map[string]assistantRateEntry
 }
 
 type assistantRateEntry struct {
@@ -248,7 +250,18 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	}
 	router := gin.New()
 	router.Use(gin.Logger(), gin.Recovery())
-	_ = router.SetTrustedProxies(nil)
+	var trustedProxies []string
+	if strings.TrimSpace(cfg.TrustedProxies) != "" {
+		for _, proxy := range strings.Split(cfg.TrustedProxies, ",") {
+			if proxy = strings.TrimSpace(proxy); proxy != "" {
+				trustedProxies = append(trustedProxies, proxy)
+			}
+		}
+	}
+	if err := router.SetTrustedProxies(trustedProxies); err != nil {
+		log.Printf("invalid trusted proxy configuration; forwarded headers will be ignored: %v", err)
+		_ = router.SetTrustedProxies(nil)
+	}
 
 	router.GET("/healthz", func(c *gin.Context) {
 		if err := healthCheck(c.Request.Context()); err != nil {
@@ -262,7 +275,21 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	if len(platformServices) > 0 {
 		platform = platformServices[0]
 	}
-	handler := &Handler{tickets: tickets, healthCheck: healthCheck, tasks: tasks, security: security, notifications: notifications, activities: activities, attachments: attachments, platform: platform, backupDir: cfg.BackupDir, backupInterval: cfg.BackupInterval, emailWebhookSecret: cfg.EmailWebhookSecret, sessionCookieSecure: cfg.SessionCookieSecure, assistant: groqapi.NewClient(cfg.GroqAPIKey, cfg.GroqModel), assistantRates: make(map[string]assistantRateEntry), loginFailures: make(map[string]loginRateEntry)}
+	emailStatus := "not_configured"
+	mailSettings := []string{cfg.SMTPHost, cfg.SMTPUser, cfg.SMTPPassword, cfg.SMTPFrom}
+	configuredMailSettings := 0
+	for _, setting := range mailSettings {
+		if strings.TrimSpace(setting) != "" {
+			configuredMailSettings++
+		}
+	}
+	if configuredMailSettings == len(mailSettings) {
+		emailStatus = "configured"
+	} else if configuredMailSettings > 0 {
+		emailStatus = "incomplete"
+	}
+	handler := &Handler{tickets: tickets, healthCheck: healthCheck, tasks: tasks, security: security, notifications: notifications, activities: activities, attachments: attachments, platform: platform, backupDir: cfg.BackupDir, backupInterval: cfg.BackupInterval, offsiteBackupRequired: cfg.OffsiteBackupRequired, emailStatus: emailStatus, emailWebhookSecret: cfg.EmailWebhookSecret, sessionCookieSecure: cfg.SessionCookieSecure, assistant: groqapi.NewClient(cfg.GroqAPIKey, cfg.GroqModel), assistantRates: make(map[string]assistantRateEntry), loginFailures: make(map[string]loginRateEntry)}
+	router.GET("/readyz", handler.readiness)
 	router.POST("/integrations/email/inbound", handler.inboundEmail)
 	site := router.Group("/")
 	if security != nil {
@@ -769,7 +796,7 @@ func (h *Handler) operationsHealth(c *gin.Context) {
 		employees = h.tickets.EmployeeDirectoryStatus()
 	}
 	status := "healthy"
-	if !databaseOK || backup["status"] != "ok" || employees.Status != "ready" {
+	if !databaseOK || backup["status"] != "ok" || employees.Status != "ready" || h.emailStatus == "incomplete" {
 		status = "attention"
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -778,7 +805,28 @@ func (h *Handler) operationsHealth(c *gin.Context) {
 		"database":           gin.H{"status": map[bool]string{true: "connected", false: "unavailable"}[databaseOK]},
 		"backup":             backup,
 		"employee_directory": employees,
+		"email":              gin.H{"status": h.emailStatus, "required": false},
 	})
+}
+
+func (h *Handler) readiness(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
+	defer cancel()
+	databaseOK := h.tickets != nil
+	if databaseOK && h.healthCheck != nil {
+		databaseOK = h.healthCheck(ctx) == nil
+	}
+	backupOK := h.backupHealthStatus()["status"] == "ok"
+	employeeStatus := "unavailable"
+	if h.tickets != nil {
+		employeeStatus = h.tickets.EmployeeDirectoryStatus().Status
+	}
+	ready := databaseOK && backupOK && employeeStatus == "ready" && h.emailStatus != "incomplete"
+	statusCode := http.StatusOK
+	if !ready {
+		statusCode = http.StatusServiceUnavailable
+	}
+	c.JSON(statusCode, gin.H{"ok": ready, "checked_at": time.Now().UTC().Format(time.RFC3339)})
 }
 
 func (h *Handler) backupHealthStatus() gin.H {
@@ -792,6 +840,9 @@ func (h *Handler) backupHealthStatus() gin.H {
 	stamp := ""
 	for _, entry := range entries {
 		name := entry.Name()
+		if strings.HasSuffix(name, ".offsite.complete") {
+			continue
+		}
 		if !entry.IsDir() && strings.HasSuffix(name, ".complete") {
 			candidate := strings.TrimSuffix(name, ".complete")
 			if candidate > stamp {
@@ -825,12 +876,36 @@ func (h *Handler) backupHealthStatus() gin.H {
 	if age > interval+time.Hour {
 		status = "stale"
 	}
-	return gin.H{
+	result := gin.H{
 		"status":                    status,
 		"last_success_at":           marker.ModTime().UTC().Format(time.RFC3339),
 		"age_seconds":               int64(age.Seconds()),
 		"expected_interval_seconds": int64(interval.Seconds()),
 	}
+	if h.offsiteBackupRequired {
+		offsitePath := filepath.Join(h.backupDir, stamp+".offsite.complete")
+		offsiteMarker, offsiteErr := os.Stat(offsitePath)
+		offsiteStatus := "missing"
+		var offsiteAt string
+		if offsiteErr == nil {
+			offsiteAge := time.Since(offsiteMarker.ModTime())
+			if offsiteAge < 0 {
+				offsiteAge = 0
+			}
+			offsiteAt = offsiteMarker.ModTime().UTC().Format(time.RFC3339)
+			offsiteStatus = "ok"
+			if offsiteAge > interval+time.Hour {
+				offsiteStatus = "stale"
+			}
+		}
+		result["offsite"] = gin.H{"required": true, "status": offsiteStatus, "last_success_at": offsiteAt}
+		if offsiteStatus != "ok" {
+			result["status"] = "attention"
+		}
+	} else {
+		result["offsite"] = gin.H{"required": false, "status": "optional"}
+	}
+	return result
 }
 
 func (h *Handler) createInventoryItem(c *gin.Context) {

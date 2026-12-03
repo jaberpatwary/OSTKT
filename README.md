@@ -19,6 +19,8 @@ auto-ticket-system/
 ├── static/                       ← HTML, JavaScript, CSS and local fonts
 ├── scripts/                      ← backup and restore scripts
 ├── compose.yaml                  ← app, database, Jenkins and backup services
+├── compose.production.yaml       ← HTTPS and required encrypted offsite backup profile
+├── deploy/Caddyfile              ← automatic HTTPS reverse proxy
 ├── Jenkinsfile                   ← CI and optional deployment pipeline
 └── .env.example                  ← local configuration template
 ```
@@ -141,7 +143,7 @@ GROQ_MODEL=openai/gpt-oss-20b
 DATABASE_URL=postgresql://user:pass@ep-xxx.ap-southeast-1.aws.neon.tech/neondb?sslmode=require
 ```
 
-টেবিল (`tickets`) অ্যাপ চালু হলে নিজে থেকেই তৈরি হয় (GORM AutoMigrate)। Neon-এর স্ট্রিং-এ `channel_binding=require` থাকলে অ্যাপ নিজেই সেটা বাদ দেয় — কিছু করতে হবে না।
+টেবিল (`tickets`) অ্যাপ চালু হলে নিজে থেকেই তৈরি হয় (versioned GORM migrations)। Neon-এর স্ট্রিং-এ `channel_binding=require` থাকলে অ্যাপ নিজেই সেটা বাদ দেয় — কিছু করতে হবে না।
 
 ---
 
@@ -346,7 +348,9 @@ Ticket Admin and Task Admin can export CSV files using the current filters. Tick
 
 ## Backups and restore
 
-Docker Compose runs a backup worker immediately at startup and then every 24 hours by default. It writes a verified PostgreSQL custom-format dump and a matching attachment archive to the `ticket-backups` named volume, retaining 30 days. Change `BACKUP_INTERVAL_SECONDS` or `BACKUP_RETENTION_DAYS` in `.env` to adjust this. The backup volume remains on this Docker host; copy it to encrypted off-site storage for disaster recovery. For restore, protect the current data, stop the app and backup worker, then run the restore-only service. This replaces database objects and extracts the archived attachments:
+See [Production readiness and operations](docs/PRODUCTION.md) for HTTPS, required production secrets, encrypted Restic off-site backups, restore drills, and recovery steps.
+
+Docker Compose runs a backup worker immediately at startup and then every 24 hours by default. It writes a verified PostgreSQL custom-format dump and a matching attachment archive to the `ticket-backups` named volume, retaining 30 days. Change `BACKUP_INTERVAL_SECONDS` or `BACKUP_RETENTION_DAYS` in `.env` to adjust this. Set `RESTIC_REPOSITORY` and `RESTIC_PASSWORD` to send encrypted copies to an S3-compatible repository. Local backup freshness and required offsite-copy freshness are visible on the health page. For restore, protect the current data, stop the app and backup worker, then run the restore-only service. This replaces database objects and extracts the archived attachments:
 
 ```sh
 docker compose stop app backup
@@ -362,7 +366,7 @@ Open `/workspace` for the service catalog, searchable knowledge base, equipment 
 
 Inventory history at `/inventory` and the Inventory Admin page supports filtering by employee name/ID, equipment, department, notes, movement type, and date range. Use **Previous/Next** to browse all recorded movements or **Download CSV** to export matching history. Legacy issue/return records are copied into the movement history during startup when a matching movement is missing. New inventory records can store supplier, purchase date, and warranty expiry; the admin overview flags expired and next-30-day warranties. Individually tracked laptop/PC devices can be marked good, damaged, or under repair; devices on hold cannot be issued. Managers can transfer an active assignment to a directory employee while retaining the previous holder in the movement history. Metadata edits are also recorded. Transactions that were never saved in the issue table cannot be recreated by this backfill.
 
-Admins and managers can open **System health** from the navigation rail at `/admin/health`. It reports database connectivity, whether the latest backup set contains both files and is within its configured interval, and employee workbook reload status/count. This is a local status page, not an external alerting service. Docker backups remain on the same host unless operators copy them to encrypted off-site storage.
+Admins and managers can open **System health** from the navigation rail at `/admin/health`. It reports database connectivity, local and required offsite backup status, SMTP configuration, and employee workbook reload status/count. External monitors can check `/readyz` and alert on non-200 responses. Configure a production HTTPS domain and backup repository using [Production readiness and operations](docs/PRODUCTION.md).
 
 Ticket Admin can pause an SLA while the service desk is waiting for a requester and resume it when work continues. The due time is extended by the pause duration, and the alert scanner skips paused tickets. Priority changes are disabled until the SLA timer is resumed. Pause/resume actions are recorded in ticket history.
 

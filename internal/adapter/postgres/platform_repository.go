@@ -105,10 +105,12 @@ type PlatformRepository struct{ db *gorm.DB }
 func NewPlatformRepository(db *gorm.DB) *PlatformRepository { return &PlatformRepository{db: db} }
 
 func (r *PlatformRepository) Migrate() error {
-	if err := r.db.AutoMigrate(&serviceRecord{}, &articleRecord{}, &assetRecord{}, &changeRecord{}, &incidentRecord{}, &inboundEmailRecord{}, &inventoryItemRecord{}, &inventoryIssueRecord{}, &inventoryMovementRecord{}); err != nil {
-		return err
-	}
-	if err := r.backfillInventoryIssueHistory(); err != nil {
+	if err := applySchemaMigration(r.db, "platform.0001_initial_schema_and_inventory_history", func(tx *gorm.DB) error {
+		if err := tx.AutoMigrate(&serviceRecord{}, &articleRecord{}, &assetRecord{}, &changeRecord{}, &incidentRecord{}, &inboundEmailRecord{}, &inventoryItemRecord{}, &inventoryIssueRecord{}, &inventoryMovementRecord{}); err != nil {
+			return err
+		}
+		return r.backfillInventoryIssueHistoryTx(tx)
+	}); err != nil {
 		return err
 	}
 	var count int64
@@ -130,13 +132,13 @@ func (r *PlatformRepository) Migrate() error {
 	return nil
 }
 
-func (r *PlatformRepository) backfillInventoryIssueHistory() error {
+func (r *PlatformRepository) backfillInventoryIssueHistoryTx(db *gorm.DB) error {
 	issued := `INSERT INTO inventory_movements
 		(item_id, issue_id, item_name, category, movement_type, quantity, employee_name, employee_id, department, assignment_type, actor_name, notes, created_at)
 		SELECT i.item_id, i.id, i.item_name, i.category, 'issued', i.quantity, i.employee_name, i.employee_id, i.department, i.assignment_type, i.issued_by, i.notes, i.issued_at
 		FROM inventory_issues AS i
 		WHERE NOT EXISTS (SELECT 1 FROM inventory_movements AS m WHERE m.issue_id = i.id AND m.movement_type = 'issued')`
-	if err := r.db.Exec(issued).Error; err != nil {
+	if err := db.Exec(issued).Error; err != nil {
 		return err
 	}
 	returned := `INSERT INTO inventory_movements
@@ -145,14 +147,14 @@ func (r *PlatformRepository) backfillInventoryIssueHistory() error {
 		FROM inventory_issues AS i
 		WHERE i.returned_quantity > 0
 		AND NOT EXISTS (SELECT 1 FROM inventory_movements AS m WHERE m.issue_id = i.id AND m.movement_type = 'returned')`
-	if err := r.db.Exec(returned).Error; err != nil {
+	if err := db.Exec(returned).Error; err != nil {
 		return err
 	}
 	updateEmployeeIDs := `UPDATE inventory_movements
 		SET employee_id = (SELECT i.employee_id FROM inventory_issues AS i WHERE i.id = inventory_movements.issue_id)
 		WHERE COALESCE(employee_id, '') = '' AND issue_id > 0
 		AND EXISTS (SELECT 1 FROM inventory_issues AS i WHERE i.id = inventory_movements.issue_id)`
-	return r.db.Exec(updateEmployeeIDs).Error
+	return db.Exec(updateEmployeeIDs).Error
 }
 
 func (r *PlatformRepository) ClaimInboundEmail(ctx context.Context, messageID string) (bool, error) {

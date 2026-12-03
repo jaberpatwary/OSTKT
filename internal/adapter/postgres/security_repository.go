@@ -80,7 +80,9 @@ func NewSecurityRepository(db *gorm.DB) *SecurityRepository {
 }
 
 func (r *SecurityRepository) Migrate() error {
-	return r.db.AutoMigrate(&userRecord{}, &auditRecord{}, &sessionRecord{})
+	return applySchemaMigration(r.db, "security.0001_initial_schema", func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&userRecord{}, &auditRecord{}, &sessionRecord{})
+	})
 }
 
 func (r *SecurityRepository) HasUsers(ctx context.Context) (bool, error) {

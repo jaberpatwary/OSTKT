@@ -41,7 +41,9 @@ type TaskRepository struct {
 func NewTaskRepository(db *gorm.DB) *TaskRepository { return &TaskRepository{db: db} }
 
 func (r *TaskRepository) Migrate() error {
-	return r.db.AutoMigrate(&taskRecord{})
+	return applySchemaMigration(r.db, "tasks.0001_initial_schema", func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&taskRecord{})
+	})
 }
 
 func (r *TaskRepository) Create(ctx context.Context, task *domain.Task) error {

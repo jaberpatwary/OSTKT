@@ -43,7 +43,9 @@ func NewAttachmentRepository(db *gorm.DB) *AttachmentRepository {
 }
 
 func (r *AttachmentRepository) Migrate() error {
-	return r.db.AutoMigrate(&attachmentRecord{})
+	return applySchemaMigration(r.db, "attachments.0001_initial_schema", func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&attachmentRecord{})
+	})
 }
 
 func (r *AttachmentRepository) Create(ctx context.Context, attachment *domain.Attachment) error {

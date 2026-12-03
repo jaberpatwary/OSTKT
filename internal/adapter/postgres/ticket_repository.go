@@ -86,7 +86,9 @@ func NewTicketRepository(db *gorm.DB) *TicketRepository {
 }
 
 func (r *TicketRepository) Migrate() error {
-	if err := r.db.AutoMigrate(&ticketRecord{}, &ticketNumberCounter{}); err != nil {
+	if err := applySchemaMigration(r.db, "tickets.0001_initial_schema", func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&ticketRecord{}, &ticketNumberCounter{})
+	}); err != nil {
 		return err
 	}
 	var count int64

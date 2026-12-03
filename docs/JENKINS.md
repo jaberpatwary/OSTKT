@@ -1,6 +1,6 @@
 # Jenkins CI/CD
 
-The `Jenkinsfile` runs the Go test suite, `go vet`, an npm dependency audit, a generated CSS/font build, and a Linux amd64 production build on every branch. On `main`, after those stages pass, it invokes the Render deploy hook so Render deploys the checked-in commit.
+The `Jenkinsfile` validates the backup/restore shell scripts, runs the Go test suite and `go vet`, audits npm dependencies, builds the CSS/fonts, and builds a Linux amd64 production binary on every branch. On `main`, after those stages pass, it can invoke the optional Render deploy hook.
 
 ## Jenkins setup
 

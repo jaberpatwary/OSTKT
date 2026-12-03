@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>System health · Service Desk</title>
+  <link rel="stylesheet" href="/tailwind.generated.css">
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/premium.css">
+  <link rel="stylesheet" href="/experience.css">
+  <link rel="stylesheet" href="/workspace-design.css">
+  <link rel="stylesheet" href="/ui-refinements.css">
+  <script src="/theme.js" defer></script>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-900">
+  <main class="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <header class="flex flex-wrap items-end justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div>
+        <p class="text-xs font-extrabold uppercase tracking-[.18em] text-teal-700">SYSTEM OPERATIONS</p>
+        <h1 class="mt-2 text-3xl font-extrabold tracking-tight">System health</h1>
+        <p class="mt-2 text-sm text-slate-600">Database, backup freshness, and employee directory status.</p>
+      </div>
+      <button id="healthRefresh" type="button" class="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">Refresh status</button>
+    </header>
+    <div id="healthError" class="mt-5 hidden rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-800" role="alert"></div>
+    <section class="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Service health status">
+      <article class="record-card p-5"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Overall</p><strong id="healthOverall" class="mt-2 block text-2xl font-extrabold">Loading…</strong><p id="healthChecked" class="mt-2 text-xs text-slate-500"></p></article>
+      <article class="record-card p-5"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Database</p><strong id="healthDatabase" class="mt-2 block text-2xl font-extrabold">Loading…</strong><p class="mt-2 text-xs text-slate-500">PostgreSQL connection check</p></article>
+      <article class="record-card p-5"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Latest backup</p><strong id="healthBackup" class="mt-2 block text-2xl font-extrabold">Loading…</strong><p id="healthBackupDetail" class="mt-2 text-xs text-slate-500"></p></article>
+      <article class="record-card p-5"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Employee directory</p><strong id="healthEmployees" class="mt-2 block text-2xl font-extrabold">Loading…</strong><p id="healthEmployeeDetail" class="mt-2 text-xs text-slate-500">Workbook sync status</p></article>
+    </section>
+    <section class="record-card mt-5 p-5" aria-labelledby="healthNextSteps">
+      <h2 id="healthNextSteps" class="text-lg font-extrabold">What this check covers</h2>
+      <p class="mt-2 max-w-4xl text-sm leading-6 text-slate-600">The backup status checks that the latest completed backup marker has both a non-empty database dump and attachment archive, and that it was created within the configured backup interval. Keep an offsite copy and periodically perform a restore drill for disaster recovery.</p>
+    </section>
+  </main>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const labels = { healthy: 'Healthy', attention: 'Needs attention', connected: 'Connected', unavailable: 'Unavailable', ok: 'Current', stale: 'Overdue', incomplete: 'Incomplete', never_completed: 'No backup yet', not_configured: 'Not configured' };
+      const dateTime = (value) => value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '';
+      async function loadHealth() {
+        $('healthRefresh').disabled = true;
+        $('healthError').classList.add('hidden');
+        try {
+          const response = await fetch('/api/admin/operations/health', { cache: 'no-store' });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+          $('healthOverall').textContent = labels[data.status] || data.status;
+          $('healthDatabase').textContent = labels[data.database?.status] || data.database?.status || 'Unknown';
+          $('healthBackup').textContent = labels[data.backup?.status] || data.backup?.status || 'Unknown';
+          $('healthBackupDetail').textContent = data.backup?.last_success_at ? `Last completed ${dateTime(data.backup.last_success_at)}` : (data.backup?.message || '');
+          $('healthEmployees').textContent = new Intl.NumberFormat().format(data.employee_directory?.records || 0) + ' records';
+          const directory = data.employee_directory || {};
+          $('healthEmployeeDetail').textContent = `${directory.status === 'ready' ? 'Workbook current' : 'Using last loaded list; workbook refresh failed'}${directory.last_loaded_at ? ` · Loaded ${dateTime(directory.last_loaded_at)}` : ''}${directory.inactive_skipped ? ` · ${directory.inactive_skipped} inactive skipped` : ''}`;
+          $('healthChecked').textContent = data.checked_at ? `Checked ${dateTime(data.checked_at)}` : '';
+        } catch (error) {
+          $('healthError').textContent = error.message || 'System health could not be loaded.';
+          $('healthError').classList.remove('hidden');
+          $('healthOverall').textContent = 'Check failed';
+        } finally {
+          $('healthRefresh').disabled = false;
+        }
+      }
+      $('healthRefresh').addEventListener('click', loadHealth);
+      void loadHealth();
+      window.setInterval(loadHealth, 60000);
+    })();
+  </script>
+</body>
+</html>

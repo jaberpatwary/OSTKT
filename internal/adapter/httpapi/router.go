@@ -16,6 +16,8 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/mail"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -36,6 +38,7 @@ import (
 type TicketUseCase interface {
 	SearchEmployees(query string, limit int) []domain.Employee
 	ListEmployees() []domain.Employee
+	EmployeeDirectoryStatus() domain.EmployeeDirectoryStatus
 	Create(ctx context.Context, input usecase.CreateTicketInput) (domain.Ticket, bool, error)
 	Complete(ctx context.Context, key string) (usecase.CompleteTicketResult, error)
 	SetStatus(ctx context.Context, key, status string) (domain.Ticket, bool, error)
@@ -104,10 +107,13 @@ type PlatformUseCase interface {
 	SaveAsset(ctx context.Context, item domain.Asset) (domain.Asset, error)
 	InventorySummary(ctx context.Context) (domain.InventorySummary, error)
 	InventoryOverview(ctx context.Context, search, category string) (domain.InventoryOverview, error)
+	InventoryMovementHistory(ctx context.Context, query, movementType, fromDate, toDate string, limit, offset int) (domain.InventoryMovementPage, error)
 	CreateInventoryItem(ctx context.Context, item domain.InventoryItem, actor string) (domain.InventoryItem, error)
+	UpdateInventoryItem(ctx context.Context, item domain.InventoryItem, actor string) (domain.InventoryItem, error)
 	ArchiveInventoryItem(ctx context.Context, itemID uint, actor string) (domain.InventoryItem, error)
 	AddInventoryStock(ctx context.Context, itemID uint, quantity int, actor, notes string) (domain.InventoryItem, error)
 	IssueInventory(ctx context.Context, issue domain.InventoryIssue, actor string) (domain.InventoryIssue, error)
+	TransferInventory(ctx context.Context, issueID uint, recipient domain.InventoryIssue, actor string) (domain.InventoryIssue, error)
 	ReturnInventory(ctx context.Context, issueID uint, quantity int, actor, notes string) (domain.InventoryIssue, error)
 	Changes(ctx context.Context, status string) ([]domain.ChangeRequest, error)
 	SaveChange(ctx context.Context, item domain.ChangeRequest, creating bool) (domain.ChangeRequest, error)
@@ -175,12 +181,15 @@ func toView(ticket domain.Ticket, emailQueued bool) ticketView {
 
 type Handler struct {
 	tickets             TicketUseCase
+	healthCheck         func(context.Context) error
 	tasks               TaskUseCase
 	security            SecurityUseCase
 	notifications       NotificationUseCase
 	activities          ActivityUseCase
 	attachments         AttachmentUseCase
 	platform            PlatformUseCase
+	backupDir           string
+	backupInterval      time.Duration
 	emailWebhookSecret  string
 	sessionCookieSecure bool
 	loginMu             sync.Mutex
@@ -253,7 +262,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	if len(platformServices) > 0 {
 		platform = platformServices[0]
 	}
-	handler := &Handler{tickets: tickets, tasks: tasks, security: security, notifications: notifications, activities: activities, attachments: attachments, platform: platform, emailWebhookSecret: cfg.EmailWebhookSecret, sessionCookieSecure: cfg.SessionCookieSecure, assistant: groqapi.NewClient(cfg.GroqAPIKey, cfg.GroqModel), assistantRates: make(map[string]assistantRateEntry), loginFailures: make(map[string]loginRateEntry)}
+	handler := &Handler{tickets: tickets, healthCheck: healthCheck, tasks: tasks, security: security, notifications: notifications, activities: activities, attachments: attachments, platform: platform, backupDir: cfg.BackupDir, backupInterval: cfg.BackupInterval, emailWebhookSecret: cfg.EmailWebhookSecret, sessionCookieSecure: cfg.SessionCookieSecure, assistant: groqapi.NewClient(cfg.GroqAPIKey, cfg.GroqModel), assistantRates: make(map[string]assistantRateEntry), loginFailures: make(map[string]loginRateEntry)}
 	router.POST("/integrations/email/inbound", handler.inboundEmail)
 	site := router.Group("/")
 	if security != nil {
@@ -286,7 +295,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	router.StaticFile("/admin-enhancements.js", "./static/admin-enhancements.js")
 	site.Use(func(c *gin.Context) {
 		path := c.Request.URL.Path
-		if path == "/" || path == "/dashboard" || path == "/workspace" || path == "/inventory" || path == "/login" || path == "/account/security" || path == "/admin" || path == "/admin/tasks" || path == "/admin/inventory" || path == "/admin/users" || path == "/admin/audit" {
+		if path == "/" || path == "/dashboard" || path == "/workspace" || path == "/inventory" || path == "/login" || path == "/account/security" || path == "/admin" || path == "/admin/tasks" || path == "/admin/inventory" || path == "/admin/users" || path == "/admin/audit" || path == "/admin/health" {
 			c.Header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
 			c.Header("Pragma", "no-cache")
 		}
@@ -305,6 +314,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	}
 	site.GET("/admin/users", handler.requireRoles("admin"), func(c *gin.Context) { c.File("./static/admin-users.html") })
 	site.GET("/admin/audit", handler.requireRoles("admin", "manager"), func(c *gin.Context) { c.File("./static/admin-audit.html") })
+	site.GET("/admin/health", handler.requireRoles("admin", "manager"), func(c *gin.Context) { c.File("./static/admin-health.html") })
 	api := site.Group("/api")
 	if security != nil {
 		api.Use(handler.requireRoles("admin", "manager", "agent"))
@@ -319,6 +329,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 		api.POST("/admin/users", handler.requireRoles("admin"), handler.createUser)
 		api.PUT("/admin/users/:id", handler.requireRoles("admin"), handler.updateUser)
 		api.GET("/admin/audit", handler.requireRoles("admin", "manager"), handler.listAudit)
+		api.GET("/admin/operations/health", handler.requireRoles("admin", "manager"), handler.operationsHealth)
 		if notifications != nil {
 			api.GET("/notifications", handler.listNotifications)
 			api.POST("/notifications/read-all", handler.markAllNotificationsRead)
@@ -336,6 +347,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	}
 	if security == nil {
 		api.GET("/auth/me", handler.currentUser)
+		api.GET("/admin/operations/health", handler.operationsHealth)
 	}
 	api.GET("/search", handler.searchEmployees)
 	api.GET("/assistant/status", handler.assistantStatus)
@@ -361,6 +373,8 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 		api.GET("/platform/assets", handler.listAssets)
 		api.GET("/platform/inventory/summary", handler.inventorySummary)
 		api.GET("/platform/inventory", handler.inventoryOverview)
+		api.GET("/platform/inventory/history", handler.inventoryMovementHistory)
+		api.GET("/platform/inventory/history.csv", handler.exportInventoryMovementHistory)
 		api.POST("/platform/inventory/issues", handler.issueInventory)
 		api.POST("/platform/inventory/issues/:id/return", handler.returnInventory)
 		api.GET("/platform/changes", handler.listChanges)
@@ -373,8 +387,10 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 			api.POST("/platform/assets", handler.requireRoles("admin", "manager"), handler.saveAsset)
 			api.PUT("/platform/assets/:id", handler.requireRoles("admin", "manager"), handler.saveAsset)
 			api.POST("/platform/inventory/items", handler.requireRoles("admin", "manager"), handler.createInventoryItem)
+			api.PUT("/platform/inventory/items/:id", handler.requireRoles("admin", "manager"), handler.updateInventoryItem)
 			api.DELETE("/platform/inventory/items/:id", handler.requireRoles("admin", "manager"), handler.archiveInventoryItem)
 			api.POST("/platform/inventory/items/:id/stock", handler.requireRoles("admin", "manager"), handler.addInventoryStock)
+			api.POST("/platform/inventory/issues/:id/transfer", handler.requireRoles("admin", "manager"), handler.transferInventory)
 			api.POST("/platform/inventory/assistant/image", handler.requireRoles("admin", "manager"), handler.inventoryAssistantImage)
 			api.POST("/platform/changes", handler.saveChange)
 			api.PATCH("/platform/changes/:id/status", handler.requireRoles("admin", "manager"), handler.updateChangeStatus)
@@ -388,8 +404,10 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 			api.POST("/platform/assets", handler.saveAsset)
 			api.PUT("/platform/assets/:id", handler.saveAsset)
 			api.POST("/platform/inventory/items", handler.createInventoryItem)
+			api.PUT("/platform/inventory/items/:id", handler.updateInventoryItem)
 			api.DELETE("/platform/inventory/items/:id", handler.archiveInventoryItem)
 			api.POST("/platform/inventory/items/:id/stock", handler.addInventoryStock)
+			api.POST("/platform/inventory/issues/:id/transfer", handler.transferInventory)
 			api.POST("/platform/inventory/assistant/image", handler.inventoryAssistantImage)
 			api.POST("/platform/changes", handler.saveChange)
 			api.PATCH("/platform/changes/:id/status", handler.updateChangeStatus)
@@ -674,6 +692,61 @@ func (h *Handler) inventoryOverview(c *gin.Context) {
 	c.JSON(http.StatusOK, overview)
 }
 
+func (h *Handler) inventoryMovementHistory(c *gin.Context) {
+	limit, offset, ok := inventoryHistoryPagination(c, 25, 200)
+	if !ok {
+		return
+	}
+	page, err := h.platform.InventoryMovementHistory(c.Request.Context(), c.Query("q"), c.Query("type"), c.Query("from"), c.Query("to"), limit, offset)
+	if err != nil {
+		platformFailure(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, page)
+}
+
+func (h *Handler) exportInventoryMovementHistory(c *gin.Context) {
+	page, err := h.platform.InventoryMovementHistory(c.Request.Context(), c.Query("q"), c.Query("type"), c.Query("from"), c.Query("to"), 10000, 0)
+	if err != nil {
+		platformFailure(c, err)
+		return
+	}
+	rows := make([][]string, 0, len(page.Movements))
+	for _, movement := range page.Movements {
+		rows = append(rows, []string{
+			strconv.FormatUint(uint64(movement.ID), 10), movement.CreatedAt.UTC().Format(time.RFC3339),
+			movement.MovementType, movement.ItemName, movement.Category, strconv.Itoa(movement.Quantity),
+			movement.EmployeeName, movement.EmployeeID, movement.Department, movement.AssignmentType, movement.ActorName,
+			movement.Notes, strconv.FormatUint(uint64(movement.IssueID), 10),
+		})
+	}
+	writeCSVResponse(c, "inventory-history-"+time.Now().UTC().Format("20060102-150405")+".csv", []string{
+		"Movement ID", "Created at (UTC)", "Movement", "Equipment", "Category", "Quantity",
+		"Employee", "Employee ID", "Department", "Assignment type", "Recorded by", "Notes", "Issue ID",
+	}, rows)
+}
+
+func inventoryHistoryPagination(c *gin.Context, defaultLimit, maxLimit int) (int, int, bool) {
+	limit, offset := defaultLimit, 0
+	if value := c.Query("limit"); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed < 1 || parsed > maxLimit {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "history page size is invalid"})
+			return 0, 0, false
+		}
+		limit = parsed
+	}
+	if value := c.Query("offset"); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed < 0 || parsed > 1000000 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "history page offset is invalid"})
+			return 0, 0, false
+		}
+		offset = parsed
+	}
+	return limit, offset, true
+}
+
 func (h *Handler) inventorySummary(c *gin.Context) {
 	summary, err := h.platform.InventorySummary(c.Request.Context())
 	if err != nil {
@@ -681,6 +754,83 @@ func (h *Handler) inventorySummary(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"summary": summary})
+}
+
+func (h *Handler) operationsHealth(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
+	defer cancel()
+	databaseOK := h.tickets != nil
+	if databaseOK && h.healthCheck != nil {
+		databaseOK = h.healthCheck(ctx) == nil
+	}
+	backup := h.backupHealthStatus()
+	employees := domain.EmployeeDirectoryStatus{Status: "unavailable"}
+	if h.tickets != nil {
+		employees = h.tickets.EmployeeDirectoryStatus()
+	}
+	status := "healthy"
+	if !databaseOK || backup["status"] != "ok" || employees.Status != "ready" {
+		status = "attention"
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"status":             status,
+		"checked_at":         time.Now().UTC().Format(time.RFC3339),
+		"database":           gin.H{"status": map[bool]string{true: "connected", false: "unavailable"}[databaseOK]},
+		"backup":             backup,
+		"employee_directory": employees,
+	})
+}
+
+func (h *Handler) backupHealthStatus() gin.H {
+	if strings.TrimSpace(h.backupDir) == "" {
+		return gin.H{"status": "not_configured", "message": "Backup directory is not mounted in this app."}
+	}
+	entries, err := os.ReadDir(h.backupDir)
+	if err != nil {
+		return gin.H{"status": "unavailable", "message": "Backup storage cannot be read."}
+	}
+	stamp := ""
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() && strings.HasSuffix(name, ".complete") {
+			candidate := strings.TrimSuffix(name, ".complete")
+			if candidate > stamp {
+				stamp = candidate
+			}
+		}
+	}
+	if stamp == "" {
+		return gin.H{"status": "never_completed", "message": "No completed database and attachment backup was found."}
+	}
+	markerPath := filepath.Join(h.backupDir, stamp+".complete")
+	marker, err := os.Stat(markerPath)
+	if err != nil {
+		return gin.H{"status": "unavailable", "message": "The latest backup marker cannot be read."}
+	}
+	for _, name := range []string{stamp + ".dump", stamp + "-attachments.tar.gz"} {
+		info, statErr := os.Stat(filepath.Join(h.backupDir, name))
+		if statErr != nil || info.Size() == 0 {
+			return gin.H{"status": "incomplete", "last_success_at": marker.ModTime().UTC().Format(time.RFC3339), "message": "The latest backup set is missing a database or attachment archive."}
+		}
+	}
+	interval := h.backupInterval
+	if interval < time.Minute {
+		interval = 24 * time.Hour
+	}
+	age := time.Since(marker.ModTime())
+	if age < 0 {
+		age = 0
+	}
+	status := "ok"
+	if age > interval+time.Hour {
+		status = "stale"
+	}
+	return gin.H{
+		"status":                    status,
+		"last_success_at":           marker.ModTime().UTC().Format(time.RFC3339),
+		"age_seconds":               int64(age.Seconds()),
+		"expected_interval_seconds": int64(interval.Seconds()),
+	}
 }
 
 func (h *Handler) createInventoryItem(c *gin.Context) {
@@ -694,6 +844,22 @@ func (h *Handler) createInventoryItem(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"item": saved})
+}
+
+func (h *Handler) updateInventoryItem(c *gin.Context) {
+	var item domain.InventoryItem
+	if !bindPlatformJSON(c, &item) {
+		return
+	}
+	if !pathID(c, &item.ID) {
+		return
+	}
+	saved, err := h.platform.UpdateInventoryItem(c.Request.Context(), item, currentCreatorName(c))
+	if err != nil {
+		platformFailure(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"item": saved})
 }
 
 func (h *Handler) archiveInventoryItem(c *gin.Context) {
@@ -910,6 +1076,23 @@ func (h *Handler) returnInventory(c *gin.Context) {
 		return
 	}
 	issue, err := h.platform.ReturnInventory(c.Request.Context(), issueID, request.Quantity, currentCreatorName(c), request.Notes)
+	if err != nil {
+		platformFailure(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"issue": issue})
+}
+
+func (h *Handler) transferInventory(c *gin.Context) {
+	issueID, ok := parsePathID(c)
+	if !ok {
+		return
+	}
+	var recipient domain.InventoryIssue
+	if !bindPlatformJSON(c, &recipient) {
+		return
+	}
+	issue, err := h.platform.TransferInventory(c.Request.Context(), issueID, recipient, currentCreatorName(c))
 	if err != nil {
 		platformFailure(c, err)
 		return

@@ -23,6 +23,9 @@ type EmployeeStore struct {
 	includeInactive bool
 	modTime         time.Time
 	list            []Employee
+	inactiveSkipped int
+	lastLoadedAt    time.Time
+	lastLoadFailed  bool
 }
 
 func NewEmployeeStore(path, sheet string, includeInactive bool) (*EmployeeStore, error) {
@@ -36,15 +39,24 @@ func NewEmployeeStore(path, sheet string, includeInactive bool) (*EmployeeStore,
 func (s *EmployeeStore) reload() error {
 	info, err := os.Stat(s.path)
 	if err != nil {
+		s.mu.Lock()
+		s.lastLoadFailed = true
+		s.mu.Unlock()
 		return err
 	}
 	list, skipped, err := readEmployees(s.path, s.sheet, s.includeInactive)
 	if err != nil {
+		s.mu.Lock()
+		s.lastLoadFailed = true
+		s.mu.Unlock()
 		return err
 	}
 	s.mu.Lock()
 	s.list = list
 	s.modTime = info.ModTime()
+	s.inactiveSkipped = skipped
+	s.lastLoadedAt = time.Now().UTC()
+	s.lastLoadFailed = false
 	s.mu.Unlock()
 	if skipped > 0 {
 		log.Printf("📊 %d জন employee লোড হয়েছে (%s → '%s'), In-Active %d জন বাদ", len(list), s.path, s.sheet, skipped)
@@ -105,6 +117,22 @@ func (s *EmployeeStore) Search(query string, limit int) []Employee {
 
 func (s *EmployeeStore) All() []Employee {
 	return append([]Employee(nil), s.snapshot()...)
+}
+
+func (s *EmployeeStore) Status() domain.EmployeeDirectoryStatus {
+	if _, err := os.Stat(s.path); err != nil {
+		s.mu.Lock()
+		s.lastLoadFailed = true
+		s.mu.Unlock()
+	}
+	list := s.snapshot()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	status := "ready"
+	if s.lastLoadFailed {
+		status = "stale"
+	}
+	return domain.EmployeeDirectoryStatus{Status: status, Records: len(list), InactiveSkipped: s.inactiveSkipped, LastLoadedAt: s.lastLoadedAt, SourceModified: s.modTime}
 }
 
 func digitsOnly(value string) string {

@@ -19,6 +19,10 @@ type inventoryItemRecord struct {
 	Manufacturer      string
 	Model             string
 	SKU               string  `gorm:"index"`
+	Condition         string  `gorm:"not null;default:good;index"`
+	Supplier          string  `gorm:"index"`
+	PurchaseDate      string  `gorm:"index"`
+	WarrantyExpiry    string  `gorm:"index"`
 	AssetTag          *string `gorm:"uniqueIndex"`
 	SerialNumber      *string `gorm:"uniqueIndex"`
 	IsSerialized      bool    `gorm:"not null;default:false"`
@@ -67,6 +71,7 @@ type inventoryMovementRecord struct {
 	MovementType   string `gorm:"not null;index"`
 	Quantity       int    `gorm:"not null"`
 	EmployeeName   string `gorm:"index"`
+	EmployeeID     string `gorm:"index"`
 	Department     string
 	AssignmentType string
 	ActorName      string
@@ -127,15 +132,48 @@ func (r *PlatformRepository) InventoryOverview(ctx context.Context, search, cate
 		result.Issues = append(result.Issues, inventoryIssueFromRecord(row))
 	}
 	for _, row := range movementRows {
-		result.Movements = append(result.Movements, domain.InventoryMovement{ID: row.ID, ItemID: row.ItemID, IssueID: row.IssueID, ItemName: row.ItemName, Category: row.Category, MovementType: row.MovementType, Quantity: row.Quantity, EmployeeName: row.EmployeeName, Department: row.Department, AssignmentType: row.AssignmentType, ActorName: row.ActorName, Notes: row.Notes, CreatedAt: row.CreatedAt})
+		result.Movements = append(result.Movements, domain.InventoryMovement{ID: row.ID, ItemID: row.ItemID, IssueID: row.IssueID, ItemName: row.ItemName, Category: row.Category, MovementType: row.MovementType, Quantity: row.Quantity, EmployeeName: row.EmployeeName, EmployeeID: row.EmployeeID, Department: row.Department, AssignmentType: row.AssignmentType, ActorName: row.ActorName, Notes: row.Notes, CreatedAt: row.CreatedAt})
 	}
 	return result, nil
+}
+
+func (r *PlatformRepository) InventoryMovementHistory(ctx context.Context, filter domain.InventoryMovementFilter) (domain.InventoryMovementPage, error) {
+	query := r.db.WithContext(ctx).Model(&inventoryMovementRecord{})
+	if filter.Query != "" {
+		like := "%" + strings.ToLower(strings.TrimSpace(filter.Query)) + "%"
+		query = query.Where("(LOWER(item_name) LIKE ? OR LOWER(employee_name) LIKE ? OR LOWER(employee_id) LIKE ? OR LOWER(department) LIKE ? OR LOWER(actor_name) LIKE ? OR LOWER(notes) LIKE ? OR CAST(issue_id AS TEXT) LIKE ?)", like, like, like, like, like, like, like)
+	}
+	if filter.MovementType != "" {
+		query = query.Where("movement_type = ?", filter.MovementType)
+	}
+	if filter.From != nil {
+		query = query.Where("created_at >= ?", filter.From.UTC())
+	}
+	if filter.Until != nil {
+		query = query.Where("created_at < ?", filter.Until.UTC())
+	}
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return domain.InventoryMovementPage{}, err
+	}
+	var rows []inventoryMovementRecord
+	if err := query.Order("created_at DESC, id DESC").Limit(filter.Limit).Offset(filter.Offset).Find(&rows).Error; err != nil {
+		return domain.InventoryMovementPage{}, err
+	}
+	page := domain.InventoryMovementPage{Movements: make([]domain.InventoryMovement, 0, len(rows)), Total: total, Limit: filter.Limit, Offset: filter.Offset}
+	for _, row := range rows {
+		page.Movements = append(page.Movements, domain.InventoryMovement{ID: row.ID, ItemID: row.ItemID, IssueID: row.IssueID, ItemName: row.ItemName, Category: row.Category, MovementType: row.MovementType, Quantity: row.Quantity, EmployeeName: row.EmployeeName, EmployeeID: row.EmployeeID, Department: row.Department, AssignmentType: row.AssignmentType, ActorName: row.ActorName, Notes: row.Notes, CreatedAt: row.CreatedAt})
+	}
+	return page, nil
 }
 
 func (r *PlatformRepository) InventorySummary(ctx context.Context, today string) (domain.InventorySummary, error) {
 	db := r.db.WithContext(ctx)
 	var summary domain.InventorySummary
-	if err := db.Model(&inventoryItemRecord{}).Where("active = ?", true).Select("COALESCE(SUM(total_quantity), 0) AS total_units, COALESCE(SUM(available_quantity), 0) AS available_units, COALESCE(SUM(total_quantity - available_quantity), 0) AS issued_units, COALESCE(SUM(CASE WHEN minimum_stock > 0 AND available_quantity <= minimum_stock THEN 1 ELSE 0 END), 0) AS low_stock_items").Scan(&summary).Error; err != nil {
+	if err := db.Model(&inventoryItemRecord{}).Where("active = ?", true).Select("COALESCE(SUM(total_quantity), 0) AS total_units, COALESCE(SUM(CASE WHEN is_serialized = false OR condition = 'good' THEN available_quantity ELSE 0 END), 0) AS available_units, COALESCE(SUM(CASE WHEN minimum_stock > 0 AND available_quantity <= minimum_stock THEN 1 ELSE 0 END), 0) AS low_stock_items").Scan(&summary).Error; err != nil {
+		return domain.InventorySummary{}, err
+	}
+	if err := db.Model(&inventoryIssueRecord{}).Where("status IN ?", []string{"issued", "partially_returned"}).Select("COALESCE(SUM(quantity - returned_quantity), 0)").Scan(&summary.IssuedUnits).Error; err != nil {
 		return domain.InventorySummary{}, err
 	}
 	if err := db.Model(&inventoryIssueRecord{}).Where("status IN ?", []string{"issued", "partially_returned"}).Count(&summary.ActiveAllocations).Error; err != nil {
@@ -145,6 +183,16 @@ func (r *PlatformRepository) InventorySummary(ctx context.Context, today string)
 		if err := db.Model(&inventoryIssueRecord{}).Where("status IN ? AND assignment_type = ? AND due_date <> '' AND due_date < ?", []string{"issued", "partially_returned"}, "temporary", today).Count(&summary.OverdueLoans).Error; err != nil {
 			return domain.InventorySummary{}, err
 		}
+		if current, err := time.Parse("2006-01-02", today); err == nil {
+			todayLocal := current.Format("2006-01-02")
+			until := current.AddDate(0, 0, 30).Format("2006-01-02")
+			if err := db.Model(&inventoryItemRecord{}).Where("active = ? AND warranty_expiry <> '' AND warranty_expiry < ?", true, todayLocal).Count(&summary.WarrantyExpired).Error; err != nil {
+				return domain.InventorySummary{}, err
+			}
+			if err := db.Model(&inventoryItemRecord{}).Where("active = ? AND warranty_expiry >= ? AND warranty_expiry <= ?", true, todayLocal, until).Count(&summary.WarrantyExpiring).Error; err != nil {
+				return domain.InventorySummary{}, err
+			}
+		}
 	}
 	return summary, nil
 }
@@ -152,7 +200,7 @@ func (r *PlatformRepository) InventorySummary(ctx context.Context, today string)
 func (r *PlatformRepository) CreateInventoryItem(ctx context.Context, item domain.InventoryItem, actor string) (domain.InventoryItem, error) {
 	var created inventoryItemRecord
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		row := inventoryItemRecord{Name: item.Name, Category: item.Category, Manufacturer: item.Manufacturer, Model: item.Model, SKU: item.SKU, AssetTag: optionalInventoryString(item.AssetTag), SerialNumber: optionalInventoryString(item.SerialNumber), IsSerialized: item.IsSerialized, TotalQuantity: item.TotalQuantity, AvailableQuantity: item.TotalQuantity, MinimumStock: item.MinimumStock, Active: true, Notes: item.Notes}
+		row := inventoryItemRecord{Name: item.Name, Category: item.Category, Manufacturer: item.Manufacturer, Model: item.Model, SKU: item.SKU, Condition: item.Condition, Supplier: item.Supplier, PurchaseDate: item.PurchaseDate, WarrantyExpiry: item.WarrantyExpiry, AssetTag: optionalInventoryString(item.AssetTag), SerialNumber: optionalInventoryString(item.SerialNumber), IsSerialized: item.IsSerialized, TotalQuantity: item.TotalQuantity, AvailableQuantity: item.TotalQuantity, MinimumStock: item.MinimumStock, Active: true, Notes: item.Notes}
 		if err := tx.Create(&row).Error; err != nil {
 			if errors.Is(err, gorm.ErrDuplicatedKey) || isDuplicate(err) {
 				return domain.ErrDuplicateKey
@@ -166,6 +214,44 @@ func (r *PlatformRepository) CreateInventoryItem(ctx context.Context, item domai
 		return domain.InventoryItem{}, err
 	}
 	return inventoryItemFromRecord(created), nil
+}
+
+func (r *PlatformRepository) UpdateInventoryItem(ctx context.Context, item domain.InventoryItem, actor string) (domain.InventoryItem, error) {
+	var saved inventoryItemRecord
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row inventoryItemRecord
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&row, item.ID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.ErrNotFound
+			}
+			return err
+		}
+		if !row.Active {
+			return domain.ErrNotFound
+		}
+		updates := map[string]any{
+			"name": item.Name, "manufacturer": item.Manufacturer, "model": item.Model,
+			"sku": item.SKU, "supplier": item.Supplier, "purchase_date": item.PurchaseDate,
+			"warranty_expiry": item.WarrantyExpiry, "notes": item.Notes,
+		}
+		if row.IsSerialized && item.Condition != "" {
+			updates["condition"] = item.Condition
+		}
+		if err := tx.Model(&row).Updates(updates).Error; err != nil {
+			return err
+		}
+		row.Name, row.Manufacturer, row.Model, row.SKU = item.Name, item.Manufacturer, item.Model, item.SKU
+		row.Supplier, row.PurchaseDate, row.WarrantyExpiry, row.Notes = item.Supplier, item.PurchaseDate, item.WarrantyExpiry, item.Notes
+		if row.IsSerialized && item.Condition != "" {
+			row.Condition = item.Condition
+		}
+		saved = row
+		return tx.Create(&inventoryMovementRecord{ItemID: row.ID, ItemName: row.Name, Category: row.Category, MovementType: "details_updated", ActorName: actor, Notes: "Equipment details updated", CreatedAt: time.Now().UTC()}).Error
+	})
+	if err != nil {
+		return domain.InventoryItem{}, err
+	}
+	return inventoryItemFromRecord(saved), nil
 }
 
 func (r *PlatformRepository) ArchiveInventoryItem(ctx context.Context, itemID uint, actor string) (domain.InventoryItem, error) {
@@ -248,6 +334,9 @@ func (r *PlatformRepository) IssueInventory(ctx context.Context, issue domain.In
 		if item.AvailableQuantity < issue.Quantity {
 			return domain.ErrInventoryUnavailable
 		}
+		if item.IsSerialized && item.Condition != "good" {
+			return domain.ErrInventoryUnavailable
+		}
 		if item.IsSerialized && issue.Quantity != 1 {
 			return domain.ErrInvalidTransition
 		}
@@ -260,7 +349,40 @@ func (r *PlatformRepository) IssueInventory(ctx context.Context, issue domain.In
 			return err
 		}
 		saved = row
-		return tx.Create(&inventoryMovementRecord{ItemID: item.ID, IssueID: row.ID, ItemName: item.Name, Category: item.Category, MovementType: "issued", Quantity: issue.Quantity, EmployeeName: issue.EmployeeName, Department: issue.Department, AssignmentType: issue.AssignmentType, ActorName: actor, Notes: inventoryIssueNote(issue), CreatedAt: row.IssuedAt}).Error
+		return tx.Create(&inventoryMovementRecord{ItemID: item.ID, IssueID: row.ID, ItemName: item.Name, Category: item.Category, MovementType: "issued", Quantity: issue.Quantity, EmployeeName: issue.EmployeeName, EmployeeID: issue.EmployeeID, Department: issue.Department, AssignmentType: issue.AssignmentType, ActorName: actor, Notes: inventoryIssueNote(issue), CreatedAt: row.IssuedAt}).Error
+	})
+	if err != nil {
+		return domain.InventoryIssue{}, err
+	}
+	return inventoryIssueFromRecord(saved), nil
+}
+
+func (r *PlatformRepository) TransferInventory(ctx context.Context, issueID uint, recipient domain.InventoryIssue, actor string) (domain.InventoryIssue, error) {
+	var saved inventoryIssueRecord
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var issue inventoryIssueRecord
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&issue, issueID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.ErrNotFound
+			}
+			return err
+		}
+		if issue.Status != "issued" && issue.Status != "partially_returned" {
+			return domain.ErrInventoryIssueClosed
+		}
+		previousName := issue.EmployeeName
+		issue.EmployeeName, issue.EmployeeID, issue.Department = recipient.EmployeeName, recipient.EmployeeID, recipient.Department
+		if err := tx.Model(&issue).Updates(map[string]any{"employee_name": issue.EmployeeName, "employee_id": issue.EmployeeID, "department": issue.Department}).Error; err != nil {
+			return err
+		}
+		saved = issue
+		return tx.Create(&inventoryMovementRecord{
+			ItemID: issue.ItemID, IssueID: issue.ID, ItemName: issue.ItemName, Category: issue.Category,
+			MovementType: "transferred", Quantity: issue.Quantity - issue.ReturnedQuantity,
+			EmployeeName: issue.EmployeeName, EmployeeID: issue.EmployeeID, Department: issue.Department,
+			AssignmentType: issue.AssignmentType, ActorName: actor, Notes: "Transferred from " + previousName,
+			CreatedAt: time.Now().UTC(),
+		}).Error
 	})
 	if err != nil {
 		return domain.InventoryIssue{}, err
@@ -305,7 +427,7 @@ func (r *PlatformRepository) ReturnInventory(ctx context.Context, issueID uint, 
 			return err
 		}
 		saved = issue
-		return tx.Create(&inventoryMovementRecord{ItemID: item.ID, IssueID: issue.ID, ItemName: item.Name, Category: item.Category, MovementType: "returned", Quantity: quantity, EmployeeName: issue.EmployeeName, Department: issue.Department, AssignmentType: issue.AssignmentType, ActorName: actor, Notes: notes, CreatedAt: time.Now().UTC()}).Error
+		return tx.Create(&inventoryMovementRecord{ItemID: item.ID, IssueID: issue.ID, ItemName: item.Name, Category: item.Category, MovementType: "returned", Quantity: quantity, EmployeeName: issue.EmployeeName, EmployeeID: issue.EmployeeID, Department: issue.Department, AssignmentType: issue.AssignmentType, ActorName: actor, Notes: notes, CreatedAt: time.Now().UTC()}).Error
 	})
 	if err != nil {
 		return domain.InventoryIssue{}, err
@@ -314,7 +436,7 @@ func (r *PlatformRepository) ReturnInventory(ctx context.Context, issueID uint, 
 }
 
 func inventoryItemFromRecord(row inventoryItemRecord) domain.InventoryItem {
-	return domain.InventoryItem{ID: row.ID, Name: row.Name, Category: row.Category, Manufacturer: row.Manufacturer, Model: row.Model, SKU: row.SKU, AssetTag: inventoryString(row.AssetTag), SerialNumber: inventoryString(row.SerialNumber), IsSerialized: row.IsSerialized, TotalQuantity: row.TotalQuantity, AvailableQuantity: row.AvailableQuantity, MinimumStock: row.MinimumStock, Active: row.Active, Notes: row.Notes, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
+	return domain.InventoryItem{ID: row.ID, Name: row.Name, Category: row.Category, Manufacturer: row.Manufacturer, Model: row.Model, SKU: row.SKU, Condition: row.Condition, Supplier: row.Supplier, PurchaseDate: row.PurchaseDate, WarrantyExpiry: row.WarrantyExpiry, AssetTag: inventoryString(row.AssetTag), SerialNumber: inventoryString(row.SerialNumber), IsSerialized: row.IsSerialized, TotalQuantity: row.TotalQuantity, AvailableQuantity: row.AvailableQuantity, MinimumStock: row.MinimumStock, Active: row.Active, Notes: row.Notes, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
 
 func inventoryIssueFromRecord(row inventoryIssueRecord) domain.InventoryIssue {

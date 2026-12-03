@@ -34,6 +34,7 @@ type EmployeeDirectory interface {
 	Search(query string, limit int) []domain.Employee
 	All() []domain.Employee
 	Resolve(name, employeeID string) []domain.Employee
+	Status() domain.EmployeeDirectoryStatus
 }
 
 type Mailer interface {
@@ -88,6 +89,10 @@ func (s *TicketService) SearchEmployees(query string, limit int) []domain.Employ
 
 func (s *TicketService) ListEmployees() []domain.Employee {
 	return s.employees.All()
+}
+
+func (s *TicketService) EmployeeDirectoryStatus() domain.EmployeeDirectoryStatus {
+	return s.employees.Status()
 }
 
 func (s *TicketService) Create(ctx context.Context, input CreateTicketInput) (domain.Ticket, bool, error) {

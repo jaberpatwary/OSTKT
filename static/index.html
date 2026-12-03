@@ -155,13 +155,15 @@
 
 
 
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" aria-label="Inventory summary">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-8" aria-label="Inventory summary">
           <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Total units</p><strong id="inventoryTotalUnits" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
           <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Available</p><strong id="inventoryAvailableUnits" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
           <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-blue-700">Issued</p><strong id="inventoryIssuedUnits" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
           <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-amber-700">Active assignments</p><strong id="inventoryActiveAllocations" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
           <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-rose-700">Overdue loans</p><strong id="inventoryOverdueLoans" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
           <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-orange-700">Low stock items</p><strong id="inventoryLowStockItems" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
+          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-rose-700">Warranty expired</p><strong id="inventoryWarrantyExpired" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
+          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-amber-700">Warranty due in 30 days</p><strong id="inventoryWarrantyExpiring" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
         </div>
 
         <section class="record-card mt-5 overflow-hidden" aria-labelledby="inventoryCategoryHeading">
@@ -244,6 +246,20 @@
           </form>
         </section>
 
+        <section id="inventoryTransferWorkspace" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="inventoryTransferTitle">
+          <div class="record-card w-full max-w-xl p-5 shadow-2xl">
+            <div class="mb-4 flex items-start justify-between gap-3"><div><h3 id="inventoryTransferTitle" class="text-lg font-extrabold text-slate-900">Transfer equipment</h3><p id="inventoryTransferItem" class="mt-1 text-sm text-slate-500"></p></div><button id="inventoryTransferCancel" type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Close</button></div>
+            <form id="inventoryTransferForm" class="grid gap-3 sm:grid-cols-2">
+              <input id="inventoryTransferIssueId" type="hidden">
+              <div class="relative grid gap-1 sm:col-span-2"><label for="inventoryTransferName" class="text-xs font-bold text-slate-600">Transfer to employee</label><input id="inventoryTransferName" class="field" autocomplete="off" placeholder="Search employee name or ID" required maxlength="160" aria-autocomplete="list" aria-controls="inventoryTransferSuggestions" aria-expanded="false"><div id="inventoryTransferSuggestions" class="inventory-employee-suggestions absolute inset-x-0 top-full z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border p-1 shadow-xl" role="listbox"></div></div>
+              <label class="grid gap-1 text-xs font-bold text-slate-600">Employee ID<input id="inventoryTransferEmployeeId" class="field" readonly></label>
+              <label class="grid gap-1 text-xs font-bold text-slate-600">Department<input id="inventoryTransferDepartment" class="field" readonly></label>
+              <p class="sm:col-span-2 text-xs text-slate-500">The previous holder stays in the history; the new employee becomes responsible for the active assignment.</p>
+              <button id="inventoryTransferSubmit" class="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 sm:col-span-2">Confirm transfer</button>
+            </form>
+          </div>
+        </section>
+
         <section class="record-card mt-5 overflow-hidden" aria-labelledby="inventoryAllocationsHeading">
           <div class="border-b border-slate-200 p-4"><h3 id="inventoryAllocationsHeading" class="text-lg font-extrabold text-slate-900">Current assignments and loans</h3><p id="inventoryIssuesSummary" class="mt-1 text-xs text-slate-500">Items currently with employees</p></div>
           <p id="inventoryIssuesNoResults" class="hidden px-4 py-6 text-center text-sm text-slate-500">No active assignments or loans match this filter.</p>
@@ -265,9 +281,22 @@
         </section>
 
         <details id="inventoryMovementsDetails" open class="record-card mt-5 overflow-hidden">
-          <summary class="cursor-pointer list-none p-4 text-base font-extrabold text-slate-900">Issue and stock history <span class="ml-2 text-xs font-medium text-slate-500">Latest 30 stock, issue, return, and removal records</span></summary>
-          <div id="inventoryMovementsList" class="grid gap-2 border-t border-slate-200 p-4" aria-live="polite"></div>
-          <p id="inventoryMovementsEmpty" class="hidden px-4 py-6 text-sm text-slate-500">Inventory activity will appear here.</p>
+          <summary class="cursor-pointer list-none p-4 text-base font-extrabold text-slate-900">Issue and stock history <span class="ml-2 text-xs font-medium text-slate-500">Search older handovers, returns, stock changes, and removals</span></summary>
+          <div class="grid gap-3 border-y border-slate-200 p-4 sm:grid-cols-2 xl:grid-cols-5">
+            <label class="grid gap-1 text-xs font-bold text-slate-600 sm:col-span-2 xl:col-span-2">Search employee, item, department, or note<input id="inventoryHistorySearch" class="field" type="search" placeholder="Name, item, department…" autocomplete="off"></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">Movement<select id="inventoryHistoryType" class="field"><option value="">All activity</option><option value="issued">Issued</option><option value="returned">Returned</option><option value="transferred">Transferred</option><option value="stock_added">Stock received</option><option value="archived">Removed</option><option value="details_updated">Details updated</option></select></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">From<input id="inventoryHistoryFrom" class="field" type="date"></label>
+            <label class="grid gap-1 text-xs font-bold text-slate-600">To<input id="inventoryHistoryTo" class="field" type="date"></label>
+            <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-5">
+              <p id="inventoryHistoryPage" class="mr-auto text-xs text-slate-500" role="status" aria-live="polite">Loading history…</p>
+              <a id="inventoryHistoryExport" href="/api/platform/inventory/history.csv" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Download CSV</a>
+              <button id="inventoryHistoryPrev" type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-50" disabled>Previous</button>
+              <button id="inventoryHistoryNext" type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-50" disabled>Next</button>
+            </div>
+          </div>
+          <p id="inventoryHistoryError" class="hidden px-4 pt-4 text-sm text-rose-700" role="alert"></p>
+          <div id="inventoryMovementsList" class="grid gap-2 p-4" aria-live="polite"></div>
+          <p id="inventoryMovementsEmpty" class="hidden px-4 py-6 text-sm text-slate-500">No inventory history matches these filters.</p>
         </details>
       </section>
       <div id="workspaceLayout" class="grid grid-cols-1 items-start gap-5 xl:grid-cols-3 2xl:gap-6">

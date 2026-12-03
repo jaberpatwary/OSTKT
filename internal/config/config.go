@@ -1,9 +1,11 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -28,6 +30,8 @@ type Config struct {
 	GroqAPIKey          string
 	GroqModel           string
 	AttachmentDir       string
+	BackupDir           string
+	BackupInterval      time.Duration
 	SessionCookieSecure bool
 	MFAEncryptionKey    string
 	EmailWebhookSecret  string
@@ -43,6 +47,10 @@ func Load() (Config, error) {
 	smtpPort, err := strconv.Atoi(value("SMTP_PORT", "587"))
 	if err != nil {
 		return Config{}, err
+	}
+	backupIntervalSeconds, err := strconv.Atoi(value("BACKUP_INTERVAL_SECONDS", "86400"))
+	if err != nil || backupIntervalSeconds < 60 {
+		return Config{}, fmt.Errorf("BACKUP_INTERVAL_SECONDS must be an integer of at least 60")
 	}
 	return Config{
 		Port:                value("PORT", "8080"),
@@ -64,6 +72,8 @@ func Load() (Config, error) {
 		GroqAPIKey:          value("GROQ_API_KEY", ""),
 		GroqModel:           value("GROQ_MODEL", "openai/gpt-oss-20b"),
 		AttachmentDir:       value("ATTACHMENT_DIR", "attachments"),
+		BackupDir:           value("BACKUP_DIR", ""),
+		BackupInterval:      time.Duration(backupIntervalSeconds) * time.Second,
 		SessionCookieSecure: strings.EqualFold(value("SESSION_COOKIE_SECURE", "false"), "true"),
 		MFAEncryptionKey:    value("MFA_ENCRYPTION_KEY", ""),
 		EmailWebhookSecret:  value("EMAIL_WEBHOOK_SECRET", ""),

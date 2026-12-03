@@ -52,6 +52,10 @@ type InventoryItem struct {
 	Manufacturer      string    `json:"manufacturer"`
 	Model             string    `json:"model"`
 	SKU               string    `json:"sku"`
+	Condition         string    `json:"condition"`
+	Supplier          string    `json:"supplier"`
+	PurchaseDate      string    `json:"purchase_date"`
+	WarrantyExpiry    string    `json:"warranty_expiry"`
 	AssetTag          string    `json:"asset_tag"`
 	SerialNumber      string    `json:"serial_number"`
 	IsSerialized      bool      `json:"is_serialized"`
@@ -100,11 +104,28 @@ type InventoryMovement struct {
 	MovementType   string    `json:"movement_type"`
 	Quantity       int       `json:"quantity"`
 	EmployeeName   string    `json:"employee_name"`
+	EmployeeID     string    `json:"employee_id"`
 	Department     string    `json:"department"`
 	AssignmentType string    `json:"assignment_type"`
 	ActorName      string    `json:"actor_name"`
 	Notes          string    `json:"notes"`
 	CreatedAt      time.Time `json:"created_at"`
+}
+
+type InventoryMovementFilter struct {
+	Query        string
+	MovementType string
+	From         *time.Time
+	Until        *time.Time
+	Limit        int
+	Offset       int
+}
+
+type InventoryMovementPage struct {
+	Movements []InventoryMovement `json:"movements"`
+	Total     int64               `json:"total"`
+	Limit     int                 `json:"limit"`
+	Offset    int                 `json:"offset"`
 }
 
 type InventorySummary struct {
@@ -114,6 +135,8 @@ type InventorySummary struct {
 	LowStockItems     int64 `json:"low_stock_items"`
 	OverdueLoans      int64 `json:"overdue_loans"`
 	ActiveAllocations int64 `json:"active_allocations"`
+	WarrantyExpired   int64 `json:"warranty_expired"`
+	WarrantyExpiring  int64 `json:"warranty_expiring_30_days"`
 }
 
 type InventoryOverview struct {
@@ -171,10 +194,13 @@ type PlatformRepository interface {
 	SaveAsset(context.Context, Asset) (Asset, error)
 	InventorySummary(context.Context, string) (InventorySummary, error)
 	InventoryOverview(context.Context, string, string, string) (InventoryOverview, error)
+	InventoryMovementHistory(context.Context, InventoryMovementFilter) (InventoryMovementPage, error)
 	CreateInventoryItem(context.Context, InventoryItem, string) (InventoryItem, error)
+	UpdateInventoryItem(context.Context, InventoryItem, string) (InventoryItem, error)
 	ArchiveInventoryItem(context.Context, uint, string) (InventoryItem, error)
 	AddInventoryStock(context.Context, uint, int, string, string) (InventoryItem, error)
 	IssueInventory(context.Context, InventoryIssue, string) (InventoryIssue, error)
+	TransferInventory(context.Context, uint, InventoryIssue, string) (InventoryIssue, error)
 	ReturnInventory(context.Context, uint, int, string, string) (InventoryIssue, error)
 	ListChanges(context.Context, string) ([]ChangeRequest, error)
 	SaveChange(context.Context, ChangeRequest) (ChangeRequest, error)

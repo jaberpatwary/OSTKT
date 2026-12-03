@@ -1,10 +1,10 @@
 # Jenkins CI/CD
 
-The `Jenkinsfile` runs the Go test suite, `go vet`, and a Linux amd64 production build on every branch. On `main`, after those stages pass, it invokes the Render deploy hook so Render deploys the checked-in commit.
+The `Jenkinsfile` runs the Go test suite, `go vet`, an npm dependency audit, a generated CSS/font build, and a Linux amd64 production build on every branch. On `main`, after those stages pass, it invokes the Render deploy hook so Render deploys the checked-in commit.
 
 ## Jenkins setup
 
-1. Use a Jenkins agent with Go 1.22 or newer, Git, and `curl` installed.
+1. Use a Jenkins agent with Go 1.22 or newer, Node.js, npm, Git, and `curl` installed. The included Jenkins image provides Go, Node.js, and npm.
 2. Create a **Secret text** credential with ID `render-deploy-hook` and value set to this Render service's deploy hook URL.
 3. Create a Multibranch Pipeline (recommended) or Pipeline job that checks out this repository and loads the root `Jenkinsfile`.
 4. Keep production settings such as `DATABASE_URL`, `APP_USER`, `APP_PASS`, `GROQ_API_KEY`, and SMTP credentials in the Render service environment. Do not add them to Jenkinsfile or source control.

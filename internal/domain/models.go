@@ -27,6 +27,14 @@ type Employee struct {
 	Phone      string
 }
 
+type EmployeeDirectoryStatus struct {
+	Status          string    `json:"status"`
+	Records         int       `json:"records"`
+	InactiveSkipped int       `json:"inactive_skipped"`
+	LastLoadedAt    time.Time `json:"last_loaded_at,omitempty"`
+	SourceModified  time.Time `json:"source_modified_at,omitempty"`
+}
+
 type Ticket struct {
 	ID           uint
 	TicketNumber string

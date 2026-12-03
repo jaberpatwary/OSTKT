@@ -1,22 +1,26 @@
 # 🎫 Auto Ticket System
 
-শুধু নাম লিখুন — বাকিটা অটো। Excel থেকে employee-এর তথ্য অটো ফিল হয়, **DONE** চাপলে টিকিট সেভ হয়ে employee-এর ইমেইলে মেইল যায়, **PENDING** চাপলে শুধু সেভ হয়।
+এই Service Desk-এ ticket, task, inventory handover/return, employee lookup, notifications, SLA, audit history, service catalog এবং operations workspace আছে। Employee directory Excel workbook থেকে পড়ে; workbook পরিবর্তন হলে app পরের lookup-এ তালিকাটি reload করে।
 
-পুরো স্ট্যাক ফ্রি: Go + Gin + GORM, Neon PostgreSQL (লোকালে SQLite), Brevo SMTP, Render হোস্টিং, Tailwind CDN।
+Backend Go + Gin + GORM-এ তৈরি। Docker Compose-এ PostgreSQL, Go/vanilla JavaScript UI, locally built Tailwind CSS, optional SMTP/Groq integration, Jenkins CI এবং local backup/restore worker রয়েছে। Production hosting ও secret management deployment অনুযায়ী configure করতে হবে।
 
 ---
 
 ## 📁 প্রজেক্ট স্ট্রাকচার
 
 ```
-ticket-system/
-├── main.go            ← পুরো ব্যাকএন্ড (মডেল, হ্যান্ডলার, Excel, ইমেইল)
-├── go.mod             ← ডিপেন্ডেন্সি
-├── .env.example       ← কপি করে .env বানান
-├── .gitignore
-├── employees.xlsx     ← Local employee workbook (ignored by Git; do not commit real staff data)
-└── static/
-    └── index.html     ← পুরো UI (Tailwind CDN + vanilla JS)
+auto-ticket-system/
+├── main.go                       ← app entry point
+├── internal/
+│   ├── adapter/                  ← HTTP, PostgreSQL, Excel, SMTP, AI, files
+│   ├── usecase/                  ← ticket/task/security/platform workflows
+│   ├── domain/                   ← domain models and interfaces
+│   └── config/                   ← environment configuration
+├── static/                       ← HTML, JavaScript, CSS and local fonts
+├── scripts/                      ← backup and restore scripts
+├── compose.yaml                  ← app, database, Jenkins and backup services
+├── Jenkinsfile                   ← CI and optional deployment pipeline
+└── .env.example                  ← local configuration template
 ```
 
 ---
@@ -355,6 +359,10 @@ Replace the timestamp with the prefix shown by `docker compose logs backup` or t
 ## Operations workspace
 
 Open `/workspace` for the service catalog, searchable knowledge base, equipment register, change planning, and incident/problem tracking. Service cards can prefill a ticket request, and matching published support guides appear while the issue is typed. A ticket can link an asset tag; when an employee is selected, their assigned equipment tags are offered as suggestions. Agents can browse services and guides, register a change, create an incident or problem record, and search equipment. Managers and admins can curate catalog entries and articles, maintain asset records, approve/reject/schedule changes, and advance incident recovery states. Writes use the normal signed-in session, CSRF protection, role checks, and audit log. Database tables are created automatically on startup; existing ticket and task records are kept.
+
+Inventory history at `/inventory` and the Inventory Admin page supports filtering by employee name/ID, equipment, department, notes, movement type, and date range. Use **Previous/Next** to browse all recorded movements or **Download CSV** to export matching history. Legacy issue/return records are copied into the movement history during startup when a matching movement is missing. New inventory records can store supplier, purchase date, and warranty expiry; the admin overview flags expired and next-30-day warranties. Individually tracked laptop/PC devices can be marked good, damaged, or under repair; devices on hold cannot be issued. Managers can transfer an active assignment to a directory employee while retaining the previous holder in the movement history. Metadata edits are also recorded. Transactions that were never saved in the issue table cannot be recreated by this backfill.
+
+Admins and managers can open **System health** from the navigation rail at `/admin/health`. It reports database connectivity, whether the latest backup set contains both files and is within its configured interval, and employee workbook reload status/count. This is a local status page, not an external alerting service. Docker backups remain on the same host unless operators copy them to encrypted off-site storage.
 
 Ticket Admin can pause an SLA while the service desk is waiting for a requester and resume it when work continues. The due time is extended by the pause duration, and the alert scanner skips paused tickets. Priority changes are disabled until the SLA timer is resumed. Pause/resume actions are recorded in ticket history.
 

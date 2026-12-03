@@ -127,17 +127,73 @@ func (s *PlatformService) InventorySummary(ctx context.Context) (domain.Inventor
 	return s.repository.InventorySummary(ctx, today)
 }
 
+func (s *PlatformService) InventoryMovementHistory(ctx context.Context, query, movementType, fromDate, toDate string, limit, offset int) (domain.InventoryMovementPage, error) {
+	query = strings.TrimSpace(query)
+	if runeCount(query) > 200 {
+		query = string([]rune(query)[:200])
+	}
+	movementType = strings.ToLower(strings.TrimSpace(movementType))
+	switch movementType {
+	case "", "stock_added", "issued", "returned", "archived", "details_updated", "transferred":
+	default:
+		return domain.InventoryMovementPage{}, ErrInvalidPlatformInput
+	}
+	filter := domain.InventoryMovementFilter{Query: query, MovementType: movementType}
+	if fromDate != "" {
+		date, err := time.ParseInLocation("2006-01-02", fromDate, s.location)
+		if err != nil {
+			return domain.InventoryMovementPage{}, ErrInvalidPlatformInput
+		}
+		filter.From = &date
+	}
+	if toDate != "" {
+		date, err := time.ParseInLocation("2006-01-02", toDate, s.location)
+		if err != nil {
+			return domain.InventoryMovementPage{}, ErrInvalidPlatformInput
+		}
+		until := date.AddDate(0, 0, 1)
+		filter.Until = &until
+	}
+	if filter.From != nil && filter.Until != nil && !filter.From.Before(*filter.Until) {
+		return domain.InventoryMovementPage{}, ErrInvalidPlatformInput
+	}
+	if limit <= 0 {
+		limit = 25
+	}
+	if limit > 10000 {
+		limit = 10000
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > 1000000 {
+		offset = 1000000
+	}
+	filter.Limit, filter.Offset = limit, offset
+	return s.repository.InventoryMovementHistory(ctx, filter)
+}
+
 func (s *PlatformService) CreateInventoryItem(ctx context.Context, item domain.InventoryItem, actor string) (domain.InventoryItem, error) {
 	item.Name = cleanField(item.Name)
 	item.Category = strings.ToLower(cleanField(item.Category))
 	item.Manufacturer = cleanField(item.Manufacturer)
 	item.Model = cleanField(item.Model)
 	item.SKU = strings.ToUpper(cleanField(item.SKU))
+	item.Condition = strings.ToLower(strings.TrimSpace(item.Condition))
+	if item.Condition == "" {
+		item.Condition = "good"
+	}
+	item.Supplier = cleanField(item.Supplier)
+	item.PurchaseDate = strings.TrimSpace(item.PurchaseDate)
+	item.WarrantyExpiry = strings.TrimSpace(item.WarrantyExpiry)
 	item.AssetTag = strings.ToUpper(cleanField(item.AssetTag))
 	item.SerialNumber = strings.ToUpper(cleanField(item.SerialNumber))
 	item.Notes = strings.TrimSpace(item.Notes)
 	item.Active = true
-	if !inventoryCategories[item.Category] || item.Name == "" || runeCount(item.Name) > 160 || runeCount(item.Category) > 40 || runeCount(item.Manufacturer) > 100 || runeCount(item.Model) > 100 || runeCount(item.SKU) > 60 || runeCount(item.AssetTag) > 60 || runeCount(item.SerialNumber) > 120 || runeCount(item.Notes) > 2000 {
+	if !inventoryCategories[item.Category] || item.Name == "" || runeCount(item.Name) > 160 || runeCount(item.Category) > 40 || runeCount(item.Manufacturer) > 100 || runeCount(item.Model) > 100 || runeCount(item.SKU) > 60 || runeCount(item.Supplier) > 160 || runeCount(item.AssetTag) > 60 || runeCount(item.SerialNumber) > 120 || runeCount(item.Notes) > 2000 || !validInventoryDate(item.PurchaseDate) || !validInventoryDate(item.WarrantyExpiry) {
+		return domain.InventoryItem{}, ErrInvalidPlatformInput
+	}
+	if item.PurchaseDate != "" && item.WarrantyExpiry != "" && item.WarrantyExpiry < item.PurchaseDate {
 		return domain.InventoryItem{}, ErrInvalidPlatformInput
 	}
 	if item.TotalQuantity < 1 || item.TotalQuantity > 1000000 || item.MinimumStock < 0 || item.MinimumStock > 1000000 {
@@ -148,10 +204,14 @@ func (s *PlatformService) CreateInventoryItem(ctx context.Context, item domain.I
 			return domain.InventoryItem{}, ErrInvalidPlatformInput
 		}
 		item.IsSerialized = true
+		if !validInventoryCondition(item.Condition) {
+			return domain.InventoryItem{}, ErrInvalidPlatformInput
+		}
 		// Laptops and desktop PCs are tracked one tagged device at a time.
 		item.MinimumStock = 0
 	} else {
 		item.IsSerialized = false
+		item.Condition = "good"
 		item.AssetTag = ""
 		item.SerialNumber = ""
 	}
@@ -159,6 +219,48 @@ func (s *PlatformService) CreateInventoryItem(ctx context.Context, item domain.I
 		actor = string([]rune(actor)[:160])
 	}
 	return s.repository.CreateInventoryItem(ctx, item, cleanField(actor))
+}
+
+func (s *PlatformService) UpdateInventoryItem(ctx context.Context, item domain.InventoryItem, actor string) (domain.InventoryItem, error) {
+	item.Name = cleanField(item.Name)
+	item.Manufacturer = cleanField(item.Manufacturer)
+	item.Model = cleanField(item.Model)
+	item.SKU = strings.ToUpper(cleanField(item.SKU))
+	item.Condition = strings.ToLower(strings.TrimSpace(item.Condition))
+	if item.Condition != "" && !validInventoryCondition(item.Condition) {
+		return domain.InventoryItem{}, ErrInvalidPlatformInput
+	}
+	item.Supplier = cleanField(item.Supplier)
+	item.PurchaseDate = strings.TrimSpace(item.PurchaseDate)
+	item.WarrantyExpiry = strings.TrimSpace(item.WarrantyExpiry)
+	item.Notes = strings.TrimSpace(item.Notes)
+	if item.ID == 0 || item.Name == "" || runeCount(item.Name) > 160 || runeCount(item.Manufacturer) > 100 || runeCount(item.Model) > 100 || runeCount(item.SKU) > 60 || runeCount(item.Supplier) > 160 || runeCount(item.Notes) > 2000 || !validInventoryDate(item.PurchaseDate) || !validInventoryDate(item.WarrantyExpiry) {
+		return domain.InventoryItem{}, ErrInvalidPlatformInput
+	}
+	if item.PurchaseDate != "" && item.WarrantyExpiry != "" && item.WarrantyExpiry < item.PurchaseDate {
+		return domain.InventoryItem{}, ErrInvalidPlatformInput
+	}
+	if runeCount(actor) > 160 {
+		actor = string([]rune(actor)[:160])
+	}
+	return s.repository.UpdateInventoryItem(ctx, item, cleanField(actor))
+}
+
+func validInventoryCondition(condition string) bool {
+	switch condition {
+	case "good", "damaged", "repair":
+		return true
+	default:
+		return false
+	}
+}
+
+func validInventoryDate(value string) bool {
+	if value == "" {
+		return true
+	}
+	parsed, err := time.Parse("2006-01-02", value)
+	return err == nil && parsed.Format("2006-01-02") == value
 }
 
 func (s *PlatformService) ArchiveInventoryItem(ctx context.Context, itemID uint, actor string) (domain.InventoryItem, error) {
@@ -210,6 +312,16 @@ func (s *PlatformService) ReturnInventory(ctx context.Context, issueID uint, qua
 		return domain.InventoryIssue{}, ErrInvalidPlatformInput
 	}
 	return s.repository.ReturnInventory(ctx, issueID, quantity, cleanField(actor), strings.TrimSpace(notes))
+}
+
+func (s *PlatformService) TransferInventory(ctx context.Context, issueID uint, recipient domain.InventoryIssue, actor string) (domain.InventoryIssue, error) {
+	recipient.EmployeeName = cleanField(recipient.EmployeeName)
+	recipient.EmployeeID = cleanField(recipient.EmployeeID)
+	recipient.Department = cleanField(recipient.Department)
+	if issueID == 0 || recipient.EmployeeName == "" || runeCount(recipient.EmployeeName) > 160 || runeCount(recipient.EmployeeID) > 80 || runeCount(recipient.Department) > 120 || runeCount(actor) > 160 {
+		return domain.InventoryIssue{}, ErrInvalidPlatformInput
+	}
+	return s.repository.TransferInventory(ctx, issueID, recipient, cleanField(actor))
 }
 
 func (s *PlatformService) Changes(ctx context.Context, status string) ([]domain.ChangeRequest, error) {

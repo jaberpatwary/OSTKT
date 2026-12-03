@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const categoryNames = { laptop: 'Laptop', pc: 'Desktop PC', monitor: 'Monitor', keyboard: 'Keyboard', mouse: 'Mouse', headphone: 'Headphone', webcam: 'Webcam', ssd: 'SSD', hdd: 'HDD', other: 'Other' };
   const isSerializedCategory = (category) => category === 'laptop' || category === 'pc';
-  const movementNames = { stock_added: 'Stock received', issued: 'Issued to employee', returned: 'Returned to stock', archived: 'Equipment removed' };
+  const movementNames = { stock_added: 'Stock received', issued: 'Issued to employee', returned: 'Returned to stock', archived: 'Equipment removed', details_updated: 'Equipment details updated', transferred: 'Transferred to employee' };
   const number = (value) => new Intl.NumberFormat().format(Number(value) || 0);
   const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   let inventory = { items: [], issues: [], movements: [], summary: {} };
@@ -17,6 +17,14 @@
   let selectedInventoryEmployee = null;
   let inventorySearchTimer = 0;
   let inventoryRequestSequence = 0;
+  let inventoryHistoryOffset = 0;
+  let inventoryHistorySequence = 0;
+  let inventoryHistorySearchTimer = 0;
+  let inventoryHistory = { movements: [], total: 0, limit: 25, offset: 0 };
+  let transferEmployeeTimer = 0;
+  let transferEmployeeMatches = [];
+  let transferEmployeeActiveIndex = -1;
+  let transferSelectedEmployee = null;
   const isInventoryAdminPage = location.pathname.replace(/\/+$/, '') === '/admin/inventory';
   const inventorySyncKey = 'service-desk-inventory-updated';
   const inventorySyncChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('service-desk-inventory') : null;
@@ -66,6 +74,8 @@
     $('inventoryActiveAllocations').textContent = number(summary.active_allocations);
     $('inventoryOverdueLoans').textContent = number(summary.overdue_loans);
     $('inventoryLowStockItems').textContent = number(summary.low_stock_items);
+    $('inventoryWarrantyExpired').textContent = number(summary.warranty_expired);
+    $('inventoryWarrantyExpiring').textContent = number(summary.warranty_expiring_30_days);
   }
   function fillStockItems() {
     const select = $('inventoryStockItem');
@@ -89,8 +99,9 @@
     titleWrap.append(category, title);
     const stockBadge = document.createElement('span');
     const low = !item.is_serialized && item.minimum_stock > 0 && item.available_quantity <= item.minimum_stock;
-    stockBadge.className = `shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${low ? 'bg-rose-50 text-rose-700' : item.available_quantity ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`;
-    stockBadge.textContent = low ? 'Low stock' : item.available_quantity ? 'In stock' : item.is_serialized ? 'Assigned' : 'Out of stock';
+    const conditionHeld = item.is_serialized && item.condition && item.condition !== 'good';
+    stockBadge.className = `shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${conditionHeld || low ? 'bg-rose-50 text-rose-700' : item.available_quantity ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`;
+    stockBadge.textContent = conditionHeld ? (item.condition === 'repair' ? 'Under repair' : 'Damaged') : low ? 'Low stock' : item.available_quantity ? 'In stock' : item.is_serialized ? 'Assigned' : 'Out of stock';
     header.append(titleWrap, stockBadge);
 
     const quantity = document.createElement('div');
@@ -110,7 +121,7 @@
 
     const details = document.createElement('p');
     details.className = 'mt-2 min-h-10 text-xs leading-5 text-slate-500';
-    const detailParts = [item.manufacturer, item.model, item.sku ? `SKU ${item.sku}` : '', item.asset_tag ? `Tag ${item.asset_tag}` : '', item.serial_number ? `Serial ${item.serial_number}` : ''].filter(Boolean);
+    const detailParts = [item.manufacturer, item.model, item.sku ? `SKU ${item.sku}` : '', item.asset_tag ? `Tag ${item.asset_tag}` : '', item.serial_number ? `Serial ${item.serial_number}` : '', conditionHeld ? `Condition ${item.condition}` : '', item.supplier ? `Supplier ${item.supplier}` : '', item.purchase_date ? `Purchased ${formatDate(item.purchase_date)}` : '', item.warranty_expiry ? `Warranty to ${formatDate(item.warranty_expiry)}` : ''].filter(Boolean);
     details.textContent = detailParts.join(' · ') || 'No model details added.';
     if (item.notes) {
       const notes = document.createElement('p');
@@ -126,7 +137,8 @@
     issue.type = 'button';
     issue.className = 'rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-45';
     issue.textContent = 'Issue to employee';
-    issue.disabled = item.available_quantity < 1;
+    issue.disabled = item.available_quantity < 1 || conditionHeld;
+    if (conditionHeld) issue.title = 'Update the device condition to Good before issuing it.';
     issue.addEventListener('click', () => openIssue(item));
     actions.append(issue);
     if (canManage && isInventoryAdminPage && !item.is_serialized) {
@@ -136,6 +148,14 @@
       restock.textContent = 'Add stock';
       restock.addEventListener('click', () => revealAdminForm('inventoryStockForm', item.id));
       actions.append(restock);
+    }
+    if (canManage && isInventoryAdminPage) {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50';
+      edit.textContent = 'Edit details';
+      edit.addEventListener('click', () => editInventoryItem(item));
+      actions.append(edit);
     }
     if (canManage && isInventoryAdminPage) {
       const archive = document.createElement('button');
@@ -267,6 +287,14 @@
       }
     });
     actionWrap.append(quantity, note, returnButton);
+    if (canManage) {
+      const transferButton = document.createElement('button');
+      transferButton.type = 'button';
+      transferButton.className = 'rounded-lg border border-indigo-300 px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-50';
+      transferButton.textContent = 'Transfer to another employee';
+      transferButton.addEventListener('click', () => openTransfer(issue));
+      actionWrap.append(transferButton);
+    }
     card.append(details, actionWrap);
     return card;
   }
@@ -298,7 +326,7 @@
   function renderMovements() {
     const list = $('inventoryMovementsList');
     list.replaceChildren();
-    inventory.movements.forEach((movement) => {
+    inventoryHistory.movements.forEach((movement) => {
       const row = document.createElement('article');
       row.className = 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 py-2.5';
       const description = document.createElement('div');
@@ -308,18 +336,55 @@
       heading.textContent = `${movementNames[movement.movement_type] || movement.movement_type} · ${movement.item_name}`;
       const sub = document.createElement('p');
       sub.className = 'mt-0.5 text-xs text-slate-500';
-      sub.textContent = [movement.employee_name, movement.department, movement.assignment_type, movement.actor_name, movement.notes].filter(Boolean).join(' · ') || 'No additional note';
+      sub.textContent = [movement.employee_name, movement.employee_id ? `ID ${movement.employee_id}` : '', movement.department, movement.assignment_type, movement.actor_name, movement.notes].filter(Boolean).join(' · ') || 'No additional note';
       description.append(heading, sub);
       const meta = document.createElement('span');
       meta.className = 'shrink-0 text-right text-xs font-semibold text-slate-500';
-      const quantity = movement.movement_type === 'archived'
-        ? `Archived ${number(movement.quantity)}`
-        : `${movement.movement_type === 'issued' ? '−' : '+'}${number(movement.quantity)}`;
+      const quantity = movement.movement_type === 'details_updated'
+        ? 'Details updated'
+        : movement.movement_type === 'transferred'
+          ? `Transferred ${number(movement.quantity)}`
+          : movement.movement_type === 'archived'
+            ? `Archived ${number(movement.quantity)}`
+            : `${movement.movement_type === 'issued' ? '−' : '+'}${number(movement.quantity)}`;
       meta.textContent = `${quantity} · ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'Asia/Dhaka' }).format(new Date(movement.created_at))}`;
       row.append(description, meta);
       list.append(row);
     });
-    $('inventoryMovementsEmpty').classList.toggle('hidden', inventory.movements.length > 0);
+    $('inventoryMovementsEmpty').classList.toggle('hidden', inventoryHistory.movements.length > 0);
+  }
+  async function loadInventoryHistory() {
+    const requestSequence = ++inventoryHistorySequence;
+    const params = new URLSearchParams({ limit: '25', offset: String(inventoryHistoryOffset) });
+    const query = $('inventoryHistorySearch').value.trim();
+    const type = $('inventoryHistoryType').value;
+    const from = $('inventoryHistoryFrom').value;
+    const to = $('inventoryHistoryTo').value;
+    if (query) params.set('q', query);
+    if (type) params.set('type', type);
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    $('inventoryHistoryError').classList.add('hidden');
+    $('inventoryHistoryPage').textContent = 'Loading history…';
+    $('inventoryHistoryExport').href = '/api/platform/inventory/history.csv?' + new URLSearchParams([...params].filter(([key]) => key !== 'limit' && key !== 'offset')).toString();
+    try {
+      const page = await api('/api/platform/inventory/history?' + params.toString());
+      if (requestSequence !== inventoryHistorySequence) return;
+      inventoryHistory = page;
+      renderMovements();
+      const start = page.total ? page.offset + 1 : 0;
+      const end = Math.min(page.offset + page.movements.length, page.total);
+      $('inventoryHistoryPage').textContent = `${number(start)}–${number(end)} of ${number(page.total)} records`;
+      $('inventoryHistoryPrev').disabled = page.offset <= 0;
+      $('inventoryHistoryNext').disabled = page.offset + page.movements.length >= page.total;
+    } catch (error) {
+      if (requestSequence !== inventoryHistorySequence) return;
+      $('inventoryHistoryPage').textContent = 'History could not be loaded.';
+      $('inventoryHistoryError').textContent = error.message || 'Inventory history could not be loaded.';
+      $('inventoryHistoryError').classList.remove('hidden');
+      $('inventoryHistoryPrev').disabled = inventoryHistoryOffset <= 0;
+      $('inventoryHistoryNext').disabled = true;
+    }
   }
   function renderAdminOverview() {
     const overview = inventoryAdminSnapshot || inventory;
@@ -440,6 +505,36 @@
       overdueList.append(row);
     });
     $('inventoryOverdueEmpty').classList.toggle('hidden', overdueLoans.length > 0);
+
+    const today = todayDhaka();
+    const warrantyDeadline = new Date(`${today}T00:00:00Z`);
+    warrantyDeadline.setUTCDate(warrantyDeadline.getUTCDate() + 30);
+    const deadline = warrantyDeadline.toISOString().slice(0, 10);
+    const warrantyItems = overview.items
+      .filter((item) => item.warranty_expiry && item.warranty_expiry <= deadline)
+      .sort((left, right) => left.warranty_expiry.localeCompare(right.warranty_expiry));
+    const warrantyList = $('inventoryWarrantyList');
+    warrantyList.replaceChildren();
+    warrantyItems.forEach((item) => {
+      const expired = item.warranty_expiry < today;
+      const row = document.createElement('article');
+      row.className = 'flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-3';
+      const detail = document.createElement('div');
+      detail.className = 'mr-auto min-w-0';
+      const name = document.createElement('strong');
+      name.className = 'block break-words text-sm text-slate-900';
+      name.textContent = item.name + (item.asset_tag ? ` · ${item.asset_tag}` : '');
+      const meta = document.createElement('span');
+      meta.className = 'mt-1 block text-xs text-slate-600';
+      meta.textContent = `${categoryNames[item.category] || item.category}${item.supplier ? ` · ${item.supplier}` : ''} · Warranty ${formatDate(item.warranty_expiry)}`;
+      detail.append(name, meta);
+      const badge = document.createElement('span');
+      badge.className = `rounded-full px-2.5 py-1 text-xs font-bold ${expired ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'}`;
+      badge.textContent = expired ? 'Expired' : 'Due soon';
+      row.append(detail, badge);
+      warrantyList.append(row);
+    });
+    $('inventoryWarrantyEmpty').classList.toggle('hidden', warrantyItems.length > 0);
   }
   function revealAdminForm(formId, itemId = '', category = '') {
     if (!isInventoryAdminPage) {
@@ -449,6 +544,18 @@
     }
     const panel = $('inventoryAdminPanel');
     panel.open = true;
+    if (formId === 'inventoryItemForm') {
+      const form = $('inventoryItemForm');
+      form.reset();
+      form.dataset.editId = '';
+      form.querySelector('h3').textContent = 'Register item';
+      form.querySelector('button[type="submit"]').textContent = 'Register item';
+      $('inventoryNewCategory').disabled = false;
+      $('inventoryInitialQuantity').disabled = false;
+      $('inventoryItemForm').dataset.selectedCategory = '';
+      $('inventoryNewCategory').value = category || 'keyboard';
+      $('inventoryNewCategory').dispatchEvent(new Event('change'));
+    }
     if (itemId) $('inventoryStockItem').value = String(itemId);
     if (category) {
       $('inventoryNewCategory').value = category;
@@ -460,6 +567,25 @@
       const target = formId === 'inventoryStockForm' ? form.elements.namedItem('quantity') : form.elements.namedItem('category');
       target?.focus({ preventScroll: true });
     });
+  }
+  function editInventoryItem(item) {
+    revealAdminForm('inventoryItemForm', '', item.category);
+    const form = $('inventoryItemForm');
+    form.dataset.editId = String(item.id);
+    for (const [name, value] of Object.entries({
+      name: item.name, manufacturer: item.manufacturer, model: item.model, sku: item.sku,
+      condition: item.condition || 'good', supplier: item.supplier, purchase_date: item.purchase_date, warranty_expiry: item.warranty_expiry,
+      total_quantity: item.total_quantity, minimum_stock: item.minimum_stock, asset_tag: item.asset_tag,
+      serial_number: item.serial_number, notes: item.notes,
+    })) form.elements.namedItem(name).value = value ?? '';
+    $('inventoryNewCategory').value = item.category;
+    $('inventoryNewCategory').disabled = true;
+    $('inventoryInitialQuantity').disabled = true;
+    form.elements.namedItem('minimum_stock').disabled = true;
+    form.querySelector('h3').textContent = 'Edit equipment details';
+    form.querySelector('button[type="submit"]').textContent = 'Save details';
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    form.elements.namedItem('supplier').focus({ preventScroll: true });
   }
   async function loadInventory() {
     const requestSequence = ++inventoryRequestSequence;
@@ -484,7 +610,7 @@
       setSummary(inventory.summary);
       renderItems();
       renderIssues();
-      renderMovements();
+      void loadInventoryHistory();
       renderAdminOverview();
       if (isInventoryAdminPage && !loadInventory.prefillApplied) {
         const itemId = new URLSearchParams(location.search).get('item_id');
@@ -766,6 +892,85 @@
     });
   }
 
+  function openTransfer(issue) {
+    $('inventoryTransferForm').reset();
+    $('inventoryTransferIssueId').value = String(issue.id);
+    $('inventoryTransferItem').textContent = `${issue.item_name}${issue.asset_tag ? ` · ${issue.asset_tag}` : ''} · currently with ${issue.employee_name}`;
+    $('inventoryTransferWorkspace').classList.remove('hidden');
+    $('inventoryTransferWorkspace').classList.add('flex');
+    transferSelectedEmployee = null;
+    transferEmployeeMatches = [];
+    transferEmployeeActiveIndex = -1;
+    $('inventoryTransferName').focus();
+  }
+  function closeTransfer() {
+    $('inventoryTransferWorkspace').classList.add('hidden');
+    $('inventoryTransferWorkspace').classList.remove('flex');
+    $('inventoryTransferForm').reset();
+    $('inventoryTransferSuggestions').replaceChildren();
+    $('inventoryTransferSuggestions').classList.add('hidden');
+    $('inventoryTransferName').setAttribute('aria-expanded', 'false');
+    transferSelectedEmployee = null;
+    transferEmployeeMatches = [];
+    transferEmployeeActiveIndex = -1;
+  }
+  function chooseTransferEmployee(index) {
+    const employee = transferEmployeeMatches[index];
+    if (!employee) return;
+    transferSelectedEmployee = employee;
+    $('inventoryTransferName').value = employee.Name || '';
+    $('inventoryTransferEmployeeId').value = employee.EmployeeID || '';
+    $('inventoryTransferDepartment').value = employee.Department || '';
+    $('inventoryTransferSuggestions').replaceChildren();
+    $('inventoryTransferSuggestions').classList.add('hidden');
+    $('inventoryTransferName').setAttribute('aria-expanded', 'false');
+  }
+  async function searchTransferEmployees() {
+    const query = $('inventoryTransferName').value.trim();
+    transferSelectedEmployee = null;
+    $('inventoryTransferEmployeeId').value = '';
+    $('inventoryTransferDepartment').value = '';
+    if (query.length < 2) {
+      $('inventoryTransferSuggestions').replaceChildren();
+      $('inventoryTransferSuggestions').classList.add('hidden');
+      $('inventoryTransferName').setAttribute('aria-expanded', 'false');
+      return;
+    }
+    try {
+      const data = await api('/api/search?q=' + encodeURIComponent(query));
+      transferEmployeeMatches = Array.isArray(data.matches) ? data.matches.slice(0, 8) : [];
+      transferEmployeeActiveIndex = transferEmployeeMatches.length ? 0 : -1;
+      const box = $('inventoryTransferSuggestions');
+      box.replaceChildren();
+      transferEmployeeMatches.forEach((employee, index) => {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.setAttribute('role', 'option');
+        option.setAttribute('aria-selected', String(index === 0));
+        option.className = 'block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-800 hover:bg-teal-50';
+        const name = document.createElement('strong');
+        name.textContent = employee.Name || 'Employee';
+        const meta = document.createElement('small');
+        meta.className = 'ml-2 text-xs text-slate-500';
+        meta.textContent = [employee.EmployeeID ? `ID ${employee.EmployeeID}` : '', employee.Department || ''].filter(Boolean).join(' · ');
+        option.append(name, meta);
+        option.addEventListener('mousedown', (event) => event.preventDefault());
+        option.addEventListener('click', () => chooseTransferEmployee(index));
+        box.append(option);
+      });
+      if (!transferEmployeeMatches.length) {
+        const empty = document.createElement('p');
+        empty.className = 'px-3 py-2 text-xs text-slate-500';
+        empty.textContent = 'No employee found. Choose a person from the employee directory.';
+        box.append(empty);
+      }
+      box.classList.remove('hidden');
+      $('inventoryTransferName').setAttribute('aria-expanded', 'true');
+    } catch (_) {
+      $('inventoryTransferSuggestions').classList.add('hidden');
+    }
+  }
+
   $('inventoryNewCategory').addEventListener('change', () => {
     const category = $('inventoryNewCategory').value;
     const previousCategory = $('inventoryItemForm').dataset.selectedCategory;
@@ -779,6 +984,7 @@
     $('inventoryInitialQuantity').value = '1';
     $('inventoryInitialQuantity').disabled = serialized;
     $('inventoryItemForm').elements.namedItem('minimum_stock').value = serialized ? '0' : '2';
+    $('inventoryItemForm').elements.namedItem('minimum_stock').disabled = false;
     if (!serialized) $('inventoryAssetTag').value = '';
   });
   $('inventoryItemForm').addEventListener('submit', async (event) => {
@@ -786,28 +992,36 @@
     const form = event.currentTarget;
     const button = form.querySelector('button[type="submit"], button:not([type])');
     if (!button) { setError('Register button is missing from this form. Refresh and try again.'); return; }
+    const editId = form.dataset.editId || '';
+    const editing = Boolean(editId);
     const values = Object.fromEntries(new FormData(form).entries());
-    values.total_quantity = isSerializedCategory($('inventoryNewCategory').value) ? 1 : Number(values.total_quantity);
-    values.minimum_stock = Number(values.minimum_stock);
+    if (!editing) {
+      values.total_quantity = isSerializedCategory($('inventoryNewCategory').value) ? 1 : Number(values.total_quantity);
+      values.minimum_stock = Number(values.minimum_stock);
+    }
     button.disabled = true;
     button.textContent = 'Registering…';
     setError();
     try {
-      await api('/api/platform/inventory/items', { method: 'POST', body: JSON.stringify(values) });
+      await api(editing ? `/api/platform/inventory/items/${encodeURIComponent(editId)}` : '/api/platform/inventory/items', { method: editing ? 'PUT' : 'POST', body: JSON.stringify(values) });
       form.reset();
+      form.dataset.editId = '';
       form.dataset.selectedCategory = 'keyboard';
+      $('inventoryNewCategory').disabled = false;
+      form.elements.namedItem('minimum_stock').disabled = false;
       document.querySelectorAll('.inventory-serialized-field').forEach((field) => field.classList.add('hidden'));
       $('inventoryMinStockField').classList.remove('hidden');
       $('inventoryAssetTag').required = false;
       $('inventoryInitialQuantity').disabled = false;
-      setNotice(isSerializedCategory(values.category) ? 'Tagged computer registered as one individually tracked device.' : 'Inventory item and starting stock registered.');
+      form.querySelector('h3').textContent = 'Register item';
+      setNotice(editing ? 'Equipment details saved.' : (isSerializedCategory(values.category) ? 'Tagged computer registered as one individually tracked device.' : 'Inventory item and starting stock registered.'));
       await loadInventory();
       notifyInventoryChanged();
     } catch (error) {
       setError(error.message || 'Inventory item could not be registered.');
     } finally {
       button.disabled = false;
-      button.textContent = 'Register item';
+      button.textContent = editing ? 'Save details' : 'Register item';
     }
   });
   $('inventoryStockForm').addEventListener('submit', async (event) => {
@@ -910,6 +1124,73 @@
     inventorySearchTimer = window.setTimeout(loadInventory, 240);
   });
   $('inventoryRefresh').addEventListener('click', loadInventory);
+  $('inventoryHistorySearch').addEventListener('input', () => {
+    window.clearTimeout(inventoryHistorySearchTimer);
+    inventoryHistorySearchTimer = window.setTimeout(() => { inventoryHistoryOffset = 0; void loadInventoryHistory(); }, 220);
+  });
+  ['inventoryHistoryType', 'inventoryHistoryFrom', 'inventoryHistoryTo'].forEach((id) => {
+    $(id).addEventListener('change', () => { inventoryHistoryOffset = 0; void loadInventoryHistory(); });
+  });
+  $('inventoryHistoryPrev').addEventListener('click', () => {
+    inventoryHistoryOffset = Math.max(0, inventoryHistoryOffset - 25);
+    void loadInventoryHistory();
+  });
+  $('inventoryHistoryNext').addEventListener('click', () => {
+    inventoryHistoryOffset += 25;
+    void loadInventoryHistory();
+  });
+  $('inventoryTransferCancel').addEventListener('click', closeTransfer);
+  $('inventoryTransferWorkspace').addEventListener('click', (event) => {
+    if (event.target === $('inventoryTransferWorkspace')) closeTransfer();
+  });
+  $('inventoryTransferName').addEventListener('input', () => {
+    transferSelectedEmployee = null;
+    window.clearTimeout(transferEmployeeTimer);
+    transferEmployeeTimer = window.setTimeout(searchTransferEmployees, 220);
+  });
+  $('inventoryTransferName').addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' && transferEmployeeMatches.length) {
+      event.preventDefault();
+      transferEmployeeActiveIndex = (transferEmployeeActiveIndex + 1) % transferEmployeeMatches.length;
+      $('inventoryTransferSuggestions').querySelectorAll('[role="option"]').forEach((option, index) => option.setAttribute('aria-selected', String(index === transferEmployeeActiveIndex)));
+    } else if (event.key === 'ArrowUp' && transferEmployeeMatches.length) {
+      event.preventDefault();
+      transferEmployeeActiveIndex = (transferEmployeeActiveIndex - 1 + transferEmployeeMatches.length) % transferEmployeeMatches.length;
+      $('inventoryTransferSuggestions').querySelectorAll('[role="option"]').forEach((option, index) => option.setAttribute('aria-selected', String(index === transferEmployeeActiveIndex)));
+    } else if ((event.key === 'Enter' || event.key === 'Tab') && transferEmployeeMatches.length && !transferSelectedEmployee) {
+      if (event.key === 'Enter') event.preventDefault();
+      chooseTransferEmployee(transferEmployeeActiveIndex < 0 ? 0 : transferEmployeeActiveIndex);
+    } else if (event.key === 'Escape') {
+      closeTransfer();
+    }
+  });
+  $('inventoryTransferForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!transferSelectedEmployee) {
+      setError('Choose the recipient from the employee directory before transferring.');
+      $('inventoryTransferName').focus();
+      return;
+    }
+    const issueId = $('inventoryTransferIssueId').value;
+    const button = $('inventoryTransferSubmit');
+    button.disabled = true;
+    button.textContent = 'Transferring…';
+    try {
+      await api(`/api/platform/inventory/issues/${encodeURIComponent(issueId)}/transfer`, {
+        method: 'POST',
+        body: JSON.stringify({ employee_name: transferSelectedEmployee.Name || '', employee_id: transferSelectedEmployee.EmployeeID || '', department: transferSelectedEmployee.Department || '' }),
+      });
+      setNotice('Equipment responsibility transferred. Previous holder is preserved in history.');
+      closeTransfer();
+      await loadInventory();
+      notifyInventoryChanged();
+    } catch (error) {
+      setError(error.message || 'Equipment could not be transferred.');
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Confirm transfer';
+    }
+  });
   window.addEventListener('inventory:refresh', loadInventory);
   inventorySyncChannel?.addEventListener('message', (event) => { if (event.data === 'changed') loadInventory(); });
   window.addEventListener('storage', (event) => { if (event.key === inventorySyncKey) loadInventory(); });

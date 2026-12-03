@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="/premium.css?v=20261128-platform1">
   <link rel="stylesheet" href="/experience.css?v=20261202-inventory-admin-dashboard">
   <link rel="stylesheet" href="/workspace-design.css?v=20261201-inventory-dashboard">
-  <link rel="stylesheet" href="/ui-refinements.css?v=20261201-ui-fixes3">
+  <link rel="stylesheet" href="/ui-refinements.css?v=20261203-inventory-premium1">
   <style>
     body { font-family: Manrope, "Hind Siliguri", system-ui, sans-serif; }
     .workspace-shell { background: radial-gradient(ellipse at top right, rgb(20 184 166 / .12), transparent 38%), linear-gradient(150deg,#f8fbff,#eef4ff); }
@@ -41,7 +41,7 @@
     </header>
 
     <div id="notice" role="status" aria-live="polite" class="mt-5 hidden rounded-xl border p-3 text-sm"></div>
-    <section class="mt-6 rounded-3xl border border-slate-200 bg-white/75 p-3 shadow-xl shadow-slate-900/5 backdrop-blur sm:p-5">
+    <section id="operationsModuleShell" class="mt-6 rounded-3xl border border-slate-200 bg-white/75 p-3 shadow-xl shadow-slate-900/5 backdrop-blur sm:p-5">
       <div id="operationsTabs" class="flex flex-wrap gap-2" role="tablist" aria-label="Operations modules">
         <button class="workspace-tab rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600" role="tab" id="tab-services" aria-controls="panel-services" aria-selected="true" data-tab="services">Service catalog</button>
         <button class="workspace-tab rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600" role="tab" id="tab-knowledge" aria-controls="panel-knowledge" aria-selected="false" data-tab="knowledge">Knowledge base</button>
@@ -79,29 +79,33 @@
         </form>
       </section>
 
-      <section id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory" class="mt-5 hidden">
-        <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
-          <div><p class="text-xs font-extrabold uppercase tracking-[.16em] text-teal-600">EQUIPMENT · ISSUE · RETURN</p><h2 class="mt-1 text-2xl font-extrabold text-slate-900">Inventory issue desk</h2><p class="mt-1 max-w-3xl text-sm leading-6 text-slate-500">Check availability, choose a person from your employee directory, and record equipment handover. Laptops and PCs are tracked by asset tag.</p></div>
-          <div class="flex flex-wrap gap-2"><a id="inventoryAdminPageLink" data-managers href="/admin/inventory" class="hidden rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">Open Inventory Admin</a><a href="#inventoryMovementsDetails" class="rounded-xl border border-teal-400/40 bg-teal-50 px-4 py-2.5 text-sm font-semibold text-teal-800 hover:bg-teal-100 dark:bg-teal-400/10 dark:text-teal-200 dark:hover:bg-teal-400/20">Issue history ↓</a><button type="button" id="inventoryRefresh" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">↻ Refresh</button></div>
-        </div>
+      <section id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory" class="inventory-workspace mt-5 hidden">
+        <header class="inventory-hero" aria-labelledby="inventoryPageTitle">
+          <div class="inventory-hero-copy">
+            <span class="inventory-hero-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.4 7.5-4.4M12 12.2V21M8 5.3l8 4.6"/></svg></span>
+            <div><p class="inventory-hero-eyebrow"><span></span> ASSET OPERATIONS · LIVE INVENTORY</p><h2 id="inventoryPageTitle">Inventory control center</h2><p>Track stock, issue equipment, and see who has each device. Laptops and PCs are individually tagged.</p></div>
+          </div>
+          <div class="inventory-hero-actions"><a id="inventoryAdminPageLink" data-managers href="/admin/inventory" class="hidden inventory-hero-primary">Inventory admin <span aria-hidden="true">↗</span></a><a href="#inventoryMovementsDetails" class="inventory-hero-secondary">View history <span aria-hidden="true">↓</span></a><button type="button" id="inventoryRefresh" class="inventory-hero-secondary">↻ Refresh</button></div>
+          <div class="inventory-hero-glow" aria-hidden="true"></div>
+        </header>
 
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-8" aria-label="Inventory summary">
-          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Total units</p><strong id="inventoryTotalUnits" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
-          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Available</p><strong id="inventoryAvailableUnits" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
-          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-blue-700">Issued</p><strong id="inventoryIssuedUnits" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
-          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-amber-700">Active assignments</p><strong id="inventoryActiveAllocations" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
-          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-rose-700">Overdue loans</p><strong id="inventoryOverdueLoans" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
-          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-orange-700">Low stock items</p><strong id="inventoryLowStockItems" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
-          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-rose-700">Warranty expired</p><strong id="inventoryWarrantyExpired" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
-          <article class="record-card p-4"><p class="text-xs font-bold uppercase tracking-wide text-amber-700">Warranty due in 30 days</p><strong id="inventoryWarrantyExpiring" class="mt-1 block text-2xl font-extrabold text-slate-900">—</strong></article>
-        </div>
+        <section class="inventory-metrics" aria-label="Inventory summary">
+          <article class="inventory-metric inventory-metric-total"><span class="inventory-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 7 8-4 8 4v10l-8 4-8-4V7Z"/><path d="m4.5 7.3 7.5 4.2 7.5-4.2M12 11.5V21"/></svg></span><div><p>Total units</p><strong id="inventoryTotalUnits">—</strong><small>Across all equipment</small></div></article>
+          <article class="inventory-metric inventory-metric-available"><span class="inventory-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg></span><div><p>Available</p><strong id="inventoryAvailableUnits">—</strong><small>Ready to issue</small></div></article>
+          <article class="inventory-metric inventory-metric-issued"><span class="inventory-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h3"/><path d="M3 8v12h14"/></svg></span><div><p>Issued</p><strong id="inventoryIssuedUnits">—</strong><small>Currently with employees</small></div></article>
+          <article class="inventory-metric inventory-metric-assigned"><span class="inventory-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0M17 11a3 3 0 1 0-1-5.8M17 14a5 5 0 0 1 3.5 5"/></svg></span><div><p>Active assignments</p><strong id="inventoryActiveAllocations">—</strong><small>People holding equipment</small></div></article>
+          <article class="inventory-attention-card">
+            <div class="inventory-attention-heading"><span class="inventory-attention-mark" aria-hidden="true">!</span><div><p>Needs attention</p><small>Items to review</small></div><span class="inventory-attention-live"><span></span> MONITORING</span></div>
+            <div class="inventory-attention-grid"><div class="inventory-attention-metric"><span>Overdue loans</span><strong id="inventoryOverdueLoans">—</strong></div><div class="inventory-attention-metric"><span>Low stock</span><strong id="inventoryLowStockItems">—</strong></div><div class="inventory-attention-metric"><span>Warranty expired</span><strong id="inventoryWarrantyExpired">—</strong></div><div class="inventory-attention-metric"><span>Warranty due soon</span><strong id="inventoryWarrantyExpiring">—</strong></div></div>
+          </article>
+        </section>
 
-        <section class="record-card mt-5 overflow-hidden" aria-labelledby="inventoryCategoryHeading">
-          <div class="border-b border-slate-200 p-4"><h3 id="inventoryCategoryHeading" class="text-lg font-extrabold text-slate-900">Equipment dashboard</h3><p class="mt-1 text-xs text-slate-500">See availability by item type, then issue stock to a person from your employee directory.</p></div>
+        <section class="inventory-panel inventory-category-panel mt-5 overflow-hidden" aria-labelledby="inventoryCategoryHeading">
+          <div class="inventory-panel-heading"><div><p class="inventory-section-kicker">STOCK OVERVIEW</p><h3 id="inventoryCategoryHeading">Equipment by category</h3><p>Choose a category to filter equipment and assignments.</p></div><span class="inventory-panel-hint"><span aria-hidden="true">⌕</span> SELECT TO FILTER</span></div>
           <div id="inventoryCategoryBreakdown" class="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4" aria-live="polite"></div>
         </section>
 
-        <section id="inventoryAdminOverview" class="hidden mt-5 grid gap-4 xl:grid-cols-2" aria-label="Inventory administration overview">
+        <section id="inventoryAdminOverview" class="inventory-admin-overview hidden mt-5 grid gap-4 xl:grid-cols-2" aria-label="Inventory administration overview">
           <article class="record-card overflow-hidden">
             <div class="flex items-start justify-between gap-3 border-b border-slate-200 p-4"><div><h3 class="text-base font-extrabold text-slate-900">Low stock watch</h3><p class="mt-1 text-xs text-slate-500">Items at or below their configured reorder threshold</p></div><a href="#inventoryItemsHeading" class="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700">All stock</a></div>
             <div id="inventoryLowStockList" class="grid gap-2 p-4" aria-live="polite"></div>
@@ -169,7 +173,7 @@
           </div>
         </details>
 
-        <section class="record-card mt-5 overflow-hidden" aria-labelledby="inventoryItemsHeading">
+        <section class="inventory-panel inventory-list-panel mt-5 overflow-hidden" aria-labelledby="inventoryItemsHeading">
           <div class="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-end sm:justify-between">
             <div><h3 id="inventoryItemsHeading" class="text-lg font-extrabold text-slate-900">Equipment available to issue</h3><p id="inventoryStockSummary" class="mt-1 text-xs text-slate-500" aria-live="polite">Loading inventory…</p></div>
             <div class="grid gap-2 sm:grid-cols-2">
@@ -190,7 +194,7 @@
           <p id="inventoryNoStockResults" class="hidden px-4 py-8 text-center text-sm text-slate-500">No inventory items match this search. Admins can register stock from Inventory Admin.</p>
         </section>
 
-        <section id="inventoryIssueWorkspace" class="record-card mt-5 hidden p-4" aria-labelledby="inventoryIssueHeading">
+        <section id="inventoryIssueWorkspace" class="inventory-panel inventory-issue-panel mt-5 hidden p-4" aria-labelledby="inventoryIssueHeading">
           <div class="mb-3 flex items-start justify-between gap-3"><div><h3 id="inventoryIssueHeading" class="text-lg font-extrabold text-slate-900">Issue inventory to an employee</h3><p id="inventoryIssueItemLabel" class="mt-1 text-sm text-teal-700"></p></div><button id="inventoryIssueCancel" type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Close</button></div>
           <form id="inventoryIssueForm" class="grid gap-3 sm:grid-cols-2">
             <input name="item_id" id="inventoryIssueItemId" type="hidden">
@@ -220,7 +224,7 @@
           </div>
         </section>
 
-        <section class="record-card mt-5 overflow-hidden" aria-labelledby="inventoryAllocationsHeading">
+        <section class="inventory-panel inventory-assignments-panel mt-5 overflow-hidden" aria-labelledby="inventoryAllocationsHeading">
           <div class="border-b border-slate-200 p-4"><h3 id="inventoryAllocationsHeading" class="text-lg font-extrabold text-slate-900">Current assignments and loans</h3><p id="inventoryIssuesSummary" class="mt-1 text-xs text-slate-500">Items currently with employees</p></div>
           <p id="inventoryIssuesNoResults" class="hidden px-4 py-6 text-center text-sm text-slate-500">No active assignments or loans match this filter.</p>
           <div id="inventoryLaptopPermanentGroup">
@@ -240,7 +244,7 @@
           </div>
         </section>
 
-        <details id="inventoryMovementsDetails" open class="record-card mt-5 overflow-hidden">
+        <details id="inventoryMovementsDetails" open class="inventory-panel inventory-history-panel mt-5 overflow-hidden">
           <summary class="cursor-pointer list-none p-4 text-base font-extrabold text-slate-900">Issue and stock history <span class="ml-2 text-xs font-medium text-slate-500">Search older handovers, returns, stock changes, and removals</span></summary>
           <div class="grid gap-3 border-y border-slate-200 p-4 sm:grid-cols-2 xl:grid-cols-5">
             <label class="grid gap-1 text-xs font-bold text-slate-600 sm:col-span-2 xl:col-span-2">Search employee, item, department, or note<input id="inventoryHistorySearch" class="field" type="search" placeholder="Name, item, department…" autocomplete="off"></label>
@@ -430,7 +434,7 @@
     }).catch(() => { canManage=false; refresh(); });
   })();
   </script>
-  <script src="/inventory.js?v=20261202-inventory-equipment"></script>
+  <script src="/inventory.js?v=20261203-inventory-premium1"></script>
   <style>
     body.inventory-standalone #operationsTabs,
     body.inventory-standalone #operationsFootnote,
@@ -441,13 +445,6 @@
     body.inventory-standalone #panel-changes,
     body.inventory-standalone #panel-incidents { display: none !important; }
     body:not(.inventory-admin-panel) #inventoryAdminPanel { display: none !important; }
-    .inventory-category-card { background: rgba(15, 23, 42, .72); color: #e2e8f0; }
-    .inventory-category-card:focus-visible { outline: 3px solid #2dd4bf; outline-offset: 2px; }
-    .inventory-category-card strong { color: #f8fafc; }
-    .inventory-category-card p { color: #a9b8cc; }
-    html:not(.dark) .inventory-category-card { background: #fff; color: #1e293b; }
-    html:not(.dark) .inventory-category-card strong { color: #0f172a; }
-    html:not(.dark) .inventory-category-card p { color: #64748b; }
     .inventory-employee-suggestions { background: #111c2e; border-color: #334155; }
     .inventory-employee-suggestions [role="option"] { color: #e2e8f0; }
     .inventory-employee-suggestions [role="option"]:hover,

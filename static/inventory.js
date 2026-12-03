@@ -386,6 +386,69 @@
       $('inventoryHistoryNext').disabled = true;
     }
   }
+  const inventoryCategoryIcons = {
+    all: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',
+    laptop: '<rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 20h20M9 16l-1 4m7-4 1 4"/>',
+    pc: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M7 20h6m-3-4v4m8-11h3v11h-3z"/>',
+    keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M6 10h.01M9 10h.01M12 10h.01M15 10h.01M18 10h.01M7 14h10"/>',
+    mouse: '<path d="M12 3a7 7 0 0 0-7 7v4a7 7 0 0 0 14 0v-4a7 7 0 0 0-7-7Z"/><path d="M12 3v6m-7 1h14"/>',
+    headphone: '<path d="M3 13v-1a9 9 0 0 1 18 0v1"/><rect x="3" y="12" width="5" height="8" rx="2"/><rect x="16" y="12" width="5" height="8" rx="2"/>',
+    webcam: '<rect x="3" y="6" width="18" height="13" rx="3"/><circle cx="12" cy="12.5" r="3"/><path d="M8 6l1.5-2h5L16 6"/>',
+    monitor: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+    ssd: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 8h8v8H8zM2 8h2m-2 4h2m-2 4h2m16-8h2m-2 4h2m-2 4h2"/>',
+    hdd: '<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="4"/><path d="m14.8 14.8 2.4 2.4"/>',
+    other: '<path d="M4 7h16v13H4zM8 7V4h8v3M8 12h8m-8 4h5"/>',
+  };
+  function createInventoryCategoryCard({ category, label, available, total, detail }) {
+    const currentCategory = $('inventoryCategoryFilter').value;
+    const selected = category === 'all' ? !currentCategory : currentCategory === category;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `inventory-category-card${selected ? ' is-selected' : ''}`;
+    card.dataset.category = category;
+    card.setAttribute('aria-pressed', String(selected));
+    card.setAttribute('aria-label', `Filter by ${label}: ${number(available)} available of ${number(total)} total`);
+
+    const top = document.createElement('span');
+    top.className = 'inventory-category-top';
+    const icon = document.createElement('span');
+    icon.className = 'inventory-category-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = `<svg viewBox="0 0 24 24">${inventoryCategoryIcons[category] || inventoryCategoryIcons.other}</svg>`;
+    const title = document.createElement('span');
+    title.className = 'inventory-category-title';
+    title.textContent = label;
+    const count = document.createElement('span');
+    count.className = 'inventory-category-count';
+    count.textContent = number(total);
+    top.append(icon, title, count);
+
+    const balance = document.createElement('span');
+    balance.className = 'inventory-category-balance';
+    const availableNumber = document.createElement('strong');
+    availableNumber.textContent = number(available);
+    const availableLabel = document.createElement('span');
+    availableLabel.textContent = 'available';
+    balance.append(availableNumber, availableLabel);
+
+    const meter = document.createElement('span');
+    meter.className = 'inventory-category-meter';
+    meter.setAttribute('aria-hidden', 'true');
+    const fill = document.createElement('span');
+    fill.style.width = `${total ? Math.round((available / total) * 100) : 0}%`;
+    meter.append(fill);
+
+    const footer = document.createElement('span');
+    footer.className = 'inventory-category-detail';
+    footer.textContent = detail;
+    card.append(top, balance, meter, footer);
+    card.addEventListener('click', () => {
+      $('inventoryCategoryFilter').value = category === 'all' ? '' : category;
+      loadInventory();
+      $('inventoryItemsHeading').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return card;
+  }
   function renderAdminOverview() {
     const overview = inventoryAdminSnapshot || inventory;
     const categories = [
@@ -401,32 +464,15 @@
     const breakdown = $('inventoryCategoryBreakdown');
     if (breakdown) {
       breakdown.replaceChildren();
+      const allItems = overview.items;
+      const allTotal = allItems.reduce((sum, item) => sum + item.total_quantity, 0);
+      const allAvailable = allItems.reduce((sum, item) => sum + item.available_quantity, 0);
+      breakdown.append(createInventoryCategoryCard({ category: 'all', label: 'All equipment', available: allAvailable, total: allTotal, detail: `${number(allItems.length)} equipment records` }));
       categories.forEach(([category, label]) => {
       const rows = overview.items.filter((item) => item.category === category);
       const total = rows.reduce((sum, item) => sum + item.total_quantity, 0);
       const available = rows.reduce((sum, item) => sum + item.available_quantity, 0);
-      const card = document.createElement('article');
-      card.className = 'inventory-category-card rounded-xl border border-slate-200 p-4 text-left transition hover:-translate-y-0.5 hover:border-teal-400 hover:shadow-md';
-      card.setAttribute('role', 'button');
-      card.tabIndex = 0;
-      card.setAttribute('aria-label', `Show ${label.toLowerCase()}`);
-      const showCategory = () => {
-        $('inventoryCategoryFilter').value = category;
-        loadInventory();
-        $('inventoryItemsHeading').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      };
-      card.addEventListener('click', showCategory);
-      card.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); showCategory(); }
-      });
-      const title = document.createElement('strong');
-      title.className = 'block text-sm text-slate-900';
-      title.textContent = label;
-      const count = document.createElement('p');
-      count.className = 'mt-1 text-xs text-slate-600';
-      count.textContent = rows.length + ' stock record(s) · ' + number(available) + ' available / ' + number(total) + ' total';
-      card.append(title, count);
-        breakdown.append(card);
+      breakdown.append(createInventoryCategoryCard({ category, label, available, total, detail: `${number(rows.length)} stock records` }));
       });
       [['laptop', 'Laptops'], ['pc', 'Desktop PCs']].forEach(([category, label]) => {
         const devices = overview.items.filter((item) => item.category === category);
@@ -434,31 +480,13 @@
         const available = devices.reduce((sum, item) => sum + item.available_quantity, 0);
         const permanent = overview.issues.filter((issue) => issue.category === category && issue.assignment_type === 'permanent');
         const temporary = overview.issues.filter((issue) => issue.category === category && issue.assignment_type === 'temporary');
-        const card = document.createElement('article');
-        card.className = 'inventory-category-card rounded-xl border border-indigo-300 p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md';
-        card.setAttribute('role', 'button');
-        card.tabIndex = 0;
-        card.setAttribute('aria-label', `Show ${label.toLowerCase()}`);
-        const showCategory = () => {
-          $('inventoryCategoryFilter').value = category;
-          loadInventory();
-          $('inventoryItemsHeading').scrollIntoView({ behavior: 'smooth', block: 'start' });
-        };
-        card.addEventListener('click', showCategory);
-        card.addEventListener('keydown', (event) => {
-          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); showCategory(); }
-        });
-        const title = document.createElement('strong');
-        title.className = 'block text-sm text-slate-900';
-        title.textContent = `${label} · individually tracked`;
-        const availability = document.createElement('p');
-        availability.className = 'mt-1 text-xs text-slate-600';
-        availability.textContent = number(available) + ' available / ' + number(total) + ' registered';
-        const assignments = document.createElement('p');
-        assignments.className = 'mt-1 text-xs font-semibold text-indigo-800';
-        assignments.textContent = permanent.length + ' permanent · ' + temporary.length + ' temporary';
-        card.append(title, availability, assignments);
-        breakdown.append(card);
+        breakdown.append(createInventoryCategoryCard({
+          category,
+          label: `${label} · individually tracked`,
+          available,
+          total,
+          detail: `${permanent.length} permanent · ${temporary.length} temporary`,
+        }));
       });
     }
 

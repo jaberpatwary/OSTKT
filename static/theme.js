@@ -69,8 +69,8 @@
   function mountWorkspaceRail(user, signOutButton) {
     if (document.getElementById('workspaceRail')) return;
     const path = location.pathname.replace(/\/+$/, '') || '/';
-    const tasksOpen = location.search.includes('view=tasks');
-    const inventoryOpen = location.search.includes('view=inventory');
+    const dashboardPath = path === '/' || path === '/dashboard';
+    const currentView = new URLSearchParams(location.search).get('view') || 'tickets';
     const links = [
       { href: '/dashboard', label: 'Dashboard', icon: '<path d="M3 3h7v7H3zM14 3h7v4h-7zM14 10h7v11h-7zM3 13h7v8H3z"/>' },
       { href: '/?view=tasks', label: 'Tasks', icon: '<path d="m5 12 4 4L19 6"/><path d="M4 4h3m10 16h3"/>' },
@@ -104,12 +104,12 @@
       link.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + item.icon + '</svg><span></span>';
       link.querySelector('span').textContent = item.label;
       const active = item.href === '/?view=tasks'
-        ? path === '/' && tasksOpen
+        ? dashboardPath && currentView === 'tasks'
         : item.href === '/?view=inventory'
-          ? path === '/' && inventoryOpen
-        : item.href === '/'
-          ? path === '/' && !tasksOpen && !inventoryOpen
-      : path === item.href || (item.href === '/dashboard' && path === '/' && !tasksOpen && !inventoryOpen);
+          ? (dashboardPath && currentView === 'inventory') || path === '/inventory' || path === '/admin/inventory'
+          : item.href === '/dashboard'
+            ? dashboardPath && !['tasks', 'inventory'].includes(currentView)
+            : path === item.href;
       if (active) { link.classList.add('is-active'); link.setAttribute('aria-current', 'page'); }
       link.addEventListener('click', () => {
         setMenuOpen(false);

@@ -1,7 +1,6 @@
-:root[data-accent="indigo"] { --workspace-accent: #625bff; --workspace-accent-strong: #4e46d4; --workspace-accent-soft: #f0efff; }
-:root[data-accent="teal"] { --workspace-accent: #0d9e91; --workspace-accent-strong: #08796f; --workspace-accent-soft: #e7fbf7; }
-:root[data-accent="ocean"] { --workspace-accent: #1685d1; --workspace-accent-strong: #1166a4; --workspace-accent-soft: #eaf6ff; }
-:root[data-accent="violet"] { --workspace-accent: #8b5cf6; --workspace-accent-strong: #7041d8; --workspace-accent-soft: #f3edff; }
+:root[data-accent="evergreen"] { --workspace-accent: #1d5a4b; --workspace-accent-strong: #154538; --workspace-accent-soft: #e8f1eb; }
+:root[data-accent="brass"] { --workspace-accent: #9b7334; --workspace-accent-strong: #775523; --workspace-accent-soft: #f6efdf; }
+:root[data-accent="slate"] { --workspace-accent: #53665d; --workspace-accent-strong: #394b43; --workspace-accent-soft: #edf1ed; }
 
 .workspace-rail {
   position: fixed;
@@ -19,10 +18,9 @@
 }
 .workspace-rail-brand { display:flex; align-items:center; gap:11px; min-height:54px; padding:0 9px 15px; color:inherit; text-decoration:none; }
 .workspace-brand-glyph { display:grid; width:38px; height:38px; flex:none; place-items:center; border-radius:13px; background:linear-gradient(145deg,var(--workspace-accent),#18b8b1); color:#fff; font-size:11px; font-weight:900; letter-spacing:-.04em; box-shadow:0 8px 18px rgb(var(--workspace-accent-rgb, 98 91 255) / .22); }
-:root[data-accent="indigo"] { --workspace-accent-rgb: 98 91 255; }
-:root[data-accent="teal"] { --workspace-accent-rgb: 13 158 145; }
-:root[data-accent="ocean"] { --workspace-accent-rgb: 22 133 209; }
-:root[data-accent="violet"] { --workspace-accent-rgb: 139 92 246; }
+:root[data-accent="evergreen"] { --workspace-accent-rgb: 29 90 75; }
+:root[data-accent="brass"] { --workspace-accent-rgb: 155 115 52; }
+:root[data-accent="slate"] { --workspace-accent-rgb: 83 102 93; }
 .workspace-rail-brand strong,.workspace-rail-brand small { display:block; }
 .workspace-rail-brand strong { font-size:13px; font-weight:850; letter-spacing:-.025em; }
 .workspace-rail-brand small { margin-top:3px; color:#75839b; font-size:10px; font-weight:650; }

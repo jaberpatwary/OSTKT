@@ -33,4 +33,5 @@ type NotificationRepository interface {
 	MarkRead(ctx context.Context, userID, notificationID uint) (bool, error)
 	MarkAllRead(ctx context.Context, userID uint) error
 	ReopenAssignedWork(ctx context.Context, userID uint) error
+	ConfirmLaptopIssueReceipt(ctx context.Context, userID, issueID uint, receiverName, note string) (bool, error)
 }

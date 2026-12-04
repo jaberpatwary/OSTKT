@@ -18,14 +18,19 @@
     .desk-notice-list{max-height:min(54vh,470px);overflow:auto;padding:8px}
     .desk-notice-row{display:block;margin:4px 0;padding:12px;border:1px solid #293750;border-radius:13px;background:#151f33;color:inherit;text-decoration:none}
     .desk-notice-row:hover{border-color:#5572aa;background:#1a2942}
+    .desk-notice-link{display:block;color:inherit;text-decoration:none}
     .desk-notice-row.unread{border-left:3px solid #43d4ba}
     .desk-notice-kind{display:inline-flex;align-items:center;margin-bottom:5px;border:1px solid #39506f;border-radius:999px;padding:2px 7px;color:#aebbd1;font-size:9px;font-weight:900;letter-spacing:.08em}
     .desk-notice-kind.task{border-color:#315b65;background:#123641;color:#8de5df}
     .desk-notice-kind.ticket{border-color:#424e79;background:#272d52;color:#c7c8ff}
+    .desk-notice-kind.laptop{border-color:#78602f;background:#382b15;color:#ffd98b}
     .desk-notice-title{font-size:13px;font-weight:800;line-height:1.45;color:#f1f5ff}
     .desk-notice-message{margin-top:4px;font-size:12px;line-height:1.45;color:#afbbd1;white-space:pre-wrap;overflow-wrap:anywhere}
     .desk-notice-meta{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:10px;color:#8493ad}
     .desk-notice-action{border:0;background:transparent;color:#7ce5d0;font-size:11px;font-weight:800;cursor:pointer}
+    .desk-receipt-confirm{display:inline-flex;margin-top:10px;border:1px solid #338a76;border-radius:9px;background:#12352f;color:#a4f0dd;padding:8px 10px;font:800 11px Manrope,system-ui,sans-serif;text-decoration:none;cursor:pointer}
+    .desk-receipt-confirm:hover{background:#17483e}
+    .desk-receipt-confirm:disabled{opacity:.6;cursor:wait}
     .desk-notice-empty{padding:30px 16px;text-align:center;color:#9aa8bf;font-size:13px}
     @media(max-width:480px){#deskNotifications{left:14px;bottom:14px}#deskNotificationPanel{left:-2px}}
   `;
@@ -63,7 +68,7 @@
     badge.hidden = unreadCount < 1;
     badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
     summary.textContent = unreadCount ? `${unreadCount} unread alert${unreadCount === 1 ? '' : 's'}` : 'You are all caught up';
-    markAll.hidden = unreadCount < 1;
+    markAll.hidden = unreadCount < 1 || !items.some((item) => item.kind !== 'inventory_laptop_receipt');
     if (!items.length) {
       list.innerHTML = '<div class="desk-notice-empty">No work alerts right now.</div>';
       return;
@@ -73,13 +78,18 @@
       const safeHref = href.origin === location.origin ? href.pathname + href.search : '/';
       const timestamp = item.created_at ? new Date(item.created_at).toLocaleString() : '';
       const severity = item.severity === 'urgent' ? ' · OVERDUE' : '';
-      const category = String(item.kind || '').startsWith('task_') ? 'task' : 'ticket';
-      return `<a href="${escapeHTML(safeHref)}" class="desk-notice-row ${item.read_at ? '' : 'unread'}" data-notification-id="${Number(item.id)}" data-notification-link="${escapeHTML(safeHref)}">
-        <span class="desk-notice-kind ${category}">${category.toUpperCase()}</span>
-        <div class="desk-notice-title">${escapeHTML(item.title)}${severity}</div>
-        <div class="desk-notice-message">${escapeHTML(item.message)}</div>
-        <div class="desk-notice-meta"><span>${escapeHTML(timestamp)}</span><span>${item.read_at ? 'Read' : 'Open'}</span></div>
-      </a>`;
+      const kind = String(item.kind || '');
+      const needsReceipt = kind === 'inventory_laptop_receipt';
+      const category = needsReceipt ? 'laptop' : kind.startsWith('task_') ? 'task' : 'ticket';
+      return `<article class="desk-notice-row ${item.read_at ? '' : 'unread'}">
+        <a href="${escapeHTML(safeHref)}" class="desk-notice-link" ${needsReceipt ? '' : `data-notification-id="${Number(item.id)}" data-notification-link="${escapeHTML(safeHref)}"`}>
+          <span class="desk-notice-kind ${category}">${category.toUpperCase()}</span>
+          <div class="desk-notice-title">${escapeHTML(item.title)}${severity}</div>
+          <div class="desk-notice-message">${escapeHTML(item.message)}</div>
+          <div class="desk-notice-meta"><span>${escapeHTML(timestamp)}</span><span>${needsReceipt ? 'Needs confirmation' : item.read_at ? 'Read' : 'Open'}</span></div>
+        </a>
+        ${needsReceipt ? `<a class="desk-receipt-confirm" href="${escapeHTML(safeHref)}">Review and confirm receipt</a>` : ''}
+      </article>`;
     }).join('');
   }
 

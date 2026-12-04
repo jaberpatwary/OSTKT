@@ -12,7 +12,11 @@
     try { localStorage.setItem(key, value); } catch (_) { /* Storage may be disabled. */ }
   }
   function applyWorkspacePreferences() {
-    root.dataset.accent = readPreference('ost-accent', 'indigo');
+    const savedAccent = readPreference('ost-accent', 'evergreen');
+    const accentAliases = { indigo: 'evergreen', ocean: 'evergreen', violet: 'brass', teal: 'evergreen' };
+    const accent = ['evergreen', 'brass', 'slate'].includes(savedAccent) ? savedAccent : (accentAliases[savedAccent] || 'evergreen');
+    root.dataset.accent = accent;
+    if (accent !== savedAccent) writePreference('ost-accent', accent);
     root.classList.toggle('workspace-density-compact', readPreference('ost-density', 'comfortable') === 'compact');
   }
   applyWorkspacePreferences();
@@ -87,7 +91,7 @@
     rail.id = 'workspaceRail';
     rail.className = 'workspace-rail';
     rail.setAttribute('aria-label', 'Service Desk navigation');
-    rail.innerHTML = '<a class="workspace-rail-brand" href="/dashboard"><span class="workspace-brand-glyph" aria-hidden="true">SD</span><span><strong>Service Desk</strong><small>IT operations</small></span></a><button id="workspaceRailMenu" class="workspace-rail-menu-button" type="button" aria-controls="workspaceRailMenuItems" aria-expanded="false">Menu</button><div class="workspace-rail-section">WORKSPACE</div><nav id="workspaceRailMenuItems" class="workspace-rail-nav" aria-label="Workspace pages"></nav><div class="workspace-rail-spacer"></div><section class="workspace-rail-preferences" aria-label="Display preferences"><div class="workspace-rail-section">APPEARANCE</div><button id="workspaceTheme" class="workspace-density-button workspace-theme-button" type="button"></button><label class="workspace-preference-row"><span>Accent color</span><select id="workspaceAccent" aria-label="Accent color"><option value="indigo">Indigo</option><option value="teal">Teal</option><option value="ocean">Ocean</option><option value="violet">Violet</option></select></label><button id="workspaceDensity" class="workspace-density-button" type="button"></button><div class="workspace-user-chip"><span class="workspace-user-avatar" aria-hidden="true"></span><span class="workspace-user-copy"><strong></strong><small></small></span></div></section>';
+    rail.innerHTML = '<a class="workspace-rail-brand" href="/dashboard"><span class="workspace-brand-glyph" aria-hidden="true">SD</span><span><strong>Service Desk</strong><small>IT operations</small></span></a><button id="workspaceRailMenu" class="workspace-rail-menu-button" type="button" aria-controls="workspaceRailMenuItems" aria-expanded="false">Menu</button><div class="workspace-rail-section">WORKSPACE</div><nav id="workspaceRailMenuItems" class="workspace-rail-nav" aria-label="Workspace pages"></nav><div class="workspace-rail-spacer"></div><section class="workspace-rail-preferences" aria-label="Display preferences"><div class="workspace-rail-section">APPEARANCE</div><button id="workspaceTheme" class="workspace-density-button workspace-theme-button" type="button"></button><label class="workspace-preference-row"><span>Accent color</span><select id="workspaceAccent" aria-label="Accent color"><option value="evergreen">Evergreen</option><option value="brass">Brass</option><option value="slate">Slate</option></select></label><button id="workspaceDensity" class="workspace-density-button" type="button"></button><div class="workspace-user-chip"><span class="workspace-user-avatar" aria-hidden="true"></span><span class="workspace-user-copy"><strong></strong><small></small></span></div></section>';
     const navList = rail.querySelector('.workspace-rail-nav');
     const menuButton = rail.querySelector('#workspaceRailMenu');
     const setMenuOpen = (open) => {

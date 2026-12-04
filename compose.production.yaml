@@ -1,6 +1,7 @@
 services:
   app:
     environment:
+      APP_ENV: production
       GIN_MODE: release
       SESSION_COOKIE_SECURE: "true"
       OFFSITE_BACKUP_REQUIRED: "true"

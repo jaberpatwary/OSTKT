@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -38,45 +39,53 @@ type inventoryItemRecord struct {
 func (inventoryItemRecord) TableName() string { return "inventory_items" }
 
 type inventoryIssueRecord struct {
-	ID               uint   `gorm:"primaryKey"`
-	ItemID           uint   `gorm:"not null;index"`
-	ItemName         string `gorm:"not null"`
-	Category         string `gorm:"not null;index"`
-	AssetTag         string
-	EmployeeID       string `gorm:"index"`
-	EmployeeName     string `gorm:"not null;index"`
-	Department       string
-	Quantity         int       `gorm:"not null"`
-	ReturnedQuantity int       `gorm:"not null;default:0"`
-	AssignmentType   string    `gorm:"not null;index"`
-	Status           string    `gorm:"not null;default:issued;index"`
-	IssuedAt         time.Time `gorm:"not null;index"`
-	DueDate          string    `gorm:"index"`
-	ReturnedAt       *time.Time
-	IssuedBy         string
-	TicketNumber     string `gorm:"index"`
-	Notes            string `gorm:"type:text"`
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	ID                    uint   `gorm:"primaryKey"`
+	ItemID                uint   `gorm:"not null;index"`
+	ItemName              string `gorm:"not null"`
+	Category              string `gorm:"not null;index"`
+	AssetTag              string
+	EmployeeID            string `gorm:"index"`
+	EmployeeName          string `gorm:"not null;index"`
+	EmployeePhone         string
+	AutoTicketNumber      string `gorm:"index"`
+	Department            string
+	Quantity              int        `gorm:"not null"`
+	ReturnedQuantity      int        `gorm:"not null;default:0"`
+	AssignmentType        string     `gorm:"not null;index"`
+	Status                string     `gorm:"not null;default:issued;index"`
+	IssuedAt              time.Time  `gorm:"not null;index"`
+	RecipientReceivedAt   *time.Time `gorm:"index"`
+	RecipientReceivedBy   string     `gorm:"size:256"`
+	RecipientReceivedName string     `gorm:"size:256"`
+	RecipientNote         string     `gorm:"type:text"`
+	DueDate               string     `gorm:"index"`
+	ReturnedAt            *time.Time
+	IssuedBy              string
+	TicketNumber          string `gorm:"index"`
+	Notes                 string `gorm:"type:text"`
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
 }
 
 func (inventoryIssueRecord) TableName() string { return "inventory_issues" }
 
 type inventoryMovementRecord struct {
-	ID             uint   `gorm:"primaryKey"`
-	ItemID         uint   `gorm:"not null;index"`
-	IssueID        uint   `gorm:"index"`
-	ItemName       string `gorm:"not null"`
-	Category       string `gorm:"not null;index"`
-	MovementType   string `gorm:"not null;index"`
-	Quantity       int    `gorm:"not null"`
-	EmployeeName   string `gorm:"index"`
-	EmployeeID     string `gorm:"index"`
-	Department     string
-	AssignmentType string
-	ActorName      string
-	Notes          string    `gorm:"type:text"`
-	CreatedAt      time.Time `gorm:"index"`
+	ID               uint   `gorm:"primaryKey"`
+	ItemID           uint   `gorm:"not null;index"`
+	IssueID          uint   `gorm:"index"`
+	ItemName         string `gorm:"not null"`
+	Category         string `gorm:"not null;index"`
+	MovementType     string `gorm:"not null;index"`
+	Quantity         int    `gorm:"not null"`
+	EmployeeName     string `gorm:"index"`
+	EmployeeID       string `gorm:"index"`
+	Department       string
+	EmployeePhone    string
+	AutoTicketNumber string `gorm:"index"`
+	AssignmentType   string
+	ActorName        string
+	Notes            string    `gorm:"type:text"`
+	CreatedAt        time.Time `gorm:"index"`
 }
 
 func (inventoryMovementRecord) TableName() string { return "inventory_movements" }
@@ -132,7 +141,7 @@ func (r *PlatformRepository) InventoryOverview(ctx context.Context, search, cate
 		result.Issues = append(result.Issues, inventoryIssueFromRecord(row))
 	}
 	for _, row := range movementRows {
-		result.Movements = append(result.Movements, domain.InventoryMovement{ID: row.ID, ItemID: row.ItemID, IssueID: row.IssueID, ItemName: row.ItemName, Category: row.Category, MovementType: row.MovementType, Quantity: row.Quantity, EmployeeName: row.EmployeeName, EmployeeID: row.EmployeeID, Department: row.Department, AssignmentType: row.AssignmentType, ActorName: row.ActorName, Notes: row.Notes, CreatedAt: row.CreatedAt})
+		result.Movements = append(result.Movements, domain.InventoryMovement{ID: row.ID, ItemID: row.ItemID, IssueID: row.IssueID, ItemName: row.ItemName, Category: row.Category, MovementType: row.MovementType, Quantity: row.Quantity, EmployeeName: row.EmployeeName, EmployeeID: row.EmployeeID, Department: row.Department, EmployeePhone: row.EmployeePhone, AutoTicketNumber: row.AutoTicketNumber, AssignmentType: row.AssignmentType, ActorName: row.ActorName, Notes: row.Notes, CreatedAt: row.CreatedAt})
 	}
 	return result, nil
 }
@@ -141,10 +150,13 @@ func (r *PlatformRepository) InventoryMovementHistory(ctx context.Context, filte
 	query := r.db.WithContext(ctx).Model(&inventoryMovementRecord{})
 	if filter.Query != "" {
 		like := "%" + strings.ToLower(strings.TrimSpace(filter.Query)) + "%"
-		query = query.Where("(LOWER(item_name) LIKE ? OR LOWER(employee_name) LIKE ? OR LOWER(employee_id) LIKE ? OR LOWER(department) LIKE ? OR LOWER(actor_name) LIKE ? OR LOWER(notes) LIKE ? OR CAST(issue_id AS TEXT) LIKE ?)", like, like, like, like, like, like, like)
+		query = query.Where("(LOWER(item_name) LIKE ? OR LOWER(employee_name) LIKE ? OR LOWER(employee_id) LIKE ? OR LOWER(employee_phone) LIKE ? OR LOWER(department) LIKE ? OR LOWER(actor_name) LIKE ? OR LOWER(notes) LIKE ? OR LOWER(auto_ticket_number) LIKE ? OR CAST(issue_id AS TEXT) LIKE ?)", like, like, like, like, like, like, like, like, like)
 	}
 	if filter.MovementType != "" {
 		query = query.Where("movement_type = ?", filter.MovementType)
+	}
+	if filter.Category != "" {
+		query = query.Where("category = ?", filter.Category)
 	}
 	if filter.From != nil {
 		query = query.Where("created_at >= ?", filter.From.UTC())
@@ -162,7 +174,7 @@ func (r *PlatformRepository) InventoryMovementHistory(ctx context.Context, filte
 	}
 	page := domain.InventoryMovementPage{Movements: make([]domain.InventoryMovement, 0, len(rows)), Total: total, Limit: filter.Limit, Offset: filter.Offset}
 	for _, row := range rows {
-		page.Movements = append(page.Movements, domain.InventoryMovement{ID: row.ID, ItemID: row.ItemID, IssueID: row.IssueID, ItemName: row.ItemName, Category: row.Category, MovementType: row.MovementType, Quantity: row.Quantity, EmployeeName: row.EmployeeName, EmployeeID: row.EmployeeID, Department: row.Department, AssignmentType: row.AssignmentType, ActorName: row.ActorName, Notes: row.Notes, CreatedAt: row.CreatedAt})
+		page.Movements = append(page.Movements, domain.InventoryMovement{ID: row.ID, ItemID: row.ItemID, IssueID: row.IssueID, ItemName: row.ItemName, Category: row.Category, MovementType: row.MovementType, Quantity: row.Quantity, EmployeeName: row.EmployeeName, EmployeeID: row.EmployeeID, Department: row.Department, EmployeePhone: row.EmployeePhone, AutoTicketNumber: row.AutoTicketNumber, AssignmentType: row.AssignmentType, ActorName: row.ActorName, Notes: row.Notes, CreatedAt: row.CreatedAt})
 	}
 	return page, nil
 }
@@ -344,12 +356,80 @@ func (r *PlatformRepository) IssueInventory(ctx context.Context, issue domain.In
 		if err := tx.Model(&item).Update("available_quantity", item.AvailableQuantity).Error; err != nil {
 			return err
 		}
-		row := inventoryIssueRecord{ItemID: item.ID, ItemName: item.Name, Category: item.Category, AssetTag: inventoryString(item.AssetTag), EmployeeID: issue.EmployeeID, EmployeeName: issue.EmployeeName, Department: issue.Department, Quantity: issue.Quantity, AssignmentType: issue.AssignmentType, Status: "issued", IssuedAt: time.Now().UTC(), DueDate: issue.DueDate, IssuedBy: actor, TicketNumber: issue.TicketNumber, Notes: issue.Notes}
+		row := inventoryIssueRecord{ItemID: item.ID, ItemName: item.Name, Category: item.Category, AssetTag: inventoryString(item.AssetTag), EmployeeID: issue.EmployeeID, EmployeeName: issue.EmployeeName, EmployeePhone: issue.EmployeePhone, Department: issue.Department, Quantity: issue.Quantity, AssignmentType: issue.AssignmentType, Status: "issued", IssuedAt: time.Now().UTC(), DueDate: issue.DueDate, IssuedBy: actor, TicketNumber: issue.TicketNumber, Notes: issue.Notes}
 		if err := tx.Create(&row).Error; err != nil {
 			return err
 		}
+		autoTicketNumber, err := createInventoryHandoverTicketTx(tx, row, actor, "issued")
+		if err != nil {
+			return err
+		}
+		row.AutoTicketNumber = autoTicketNumber
+		if err := tx.Model(&row).Update("auto_ticket_number", autoTicketNumber).Error; err != nil {
+			return err
+		}
 		saved = row
-		return tx.Create(&inventoryMovementRecord{ItemID: item.ID, IssueID: row.ID, ItemName: item.Name, Category: item.Category, MovementType: "issued", Quantity: issue.Quantity, EmployeeName: issue.EmployeeName, EmployeeID: issue.EmployeeID, Department: issue.Department, AssignmentType: issue.AssignmentType, ActorName: actor, Notes: inventoryIssueNote(issue), CreatedAt: row.IssuedAt}).Error
+		return tx.Create(&inventoryMovementRecord{ItemID: item.ID, IssueID: row.ID, ItemName: item.Name, Category: item.Category, MovementType: "issued", Quantity: issue.Quantity, EmployeeName: issue.EmployeeName, EmployeeID: issue.EmployeeID, Department: issue.Department, EmployeePhone: issue.EmployeePhone, AutoTicketNumber: autoTicketNumber, AssignmentType: issue.AssignmentType, ActorName: actor, Notes: inventoryIssueNote(issue), CreatedAt: row.IssuedAt}).Error
+	})
+	if err != nil {
+		return domain.InventoryIssue{}, err
+	}
+	return inventoryIssueFromRecord(saved), nil
+}
+
+func (r *PlatformRepository) RegisterAndIssueLaptop(ctx context.Context, item domain.InventoryItem, issue domain.InventoryIssue, actor string) (domain.InventoryIssue, error) {
+	var saved inventoryIssueRecord
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		itemRow := inventoryItemRecord{
+			Name: item.Name, Category: "laptop", Manufacturer: item.Manufacturer, Model: item.Model,
+			SKU: item.SKU, Condition: "good", Supplier: item.Supplier, PurchaseDate: item.PurchaseDate,
+			WarrantyExpiry: item.WarrantyExpiry, AssetTag: optionalInventoryString(item.AssetTag),
+			SerialNumber: optionalInventoryString(item.SerialNumber), IsSerialized: true,
+			TotalQuantity: 1, AvailableQuantity: 1, MinimumStock: 0, Active: true, Notes: item.Notes,
+		}
+		if err := tx.Create(&itemRow).Error; err != nil {
+			if errors.Is(err, gorm.ErrDuplicatedKey) || isDuplicate(err) {
+				return domain.ErrDuplicateKey
+			}
+			return err
+		}
+		now := time.Now().UTC()
+		if err := tx.Create(&inventoryMovementRecord{
+			ItemID: itemRow.ID, ItemName: itemRow.Name, Category: itemRow.Category,
+			MovementType: "stock_added", Quantity: 1, ActorName: actor,
+			Notes: "Laptop registered and issued in one step", CreatedAt: now,
+		}).Error; err != nil {
+			return err
+		}
+		itemRow.AvailableQuantity = 0
+		if err := tx.Model(&itemRow).Update("available_quantity", 0).Error; err != nil {
+			return err
+		}
+		issueRow := inventoryIssueRecord{
+			ItemID: itemRow.ID, ItemName: itemRow.Name, Category: itemRow.Category,
+			AssetTag: inventoryString(itemRow.AssetTag), EmployeeID: issue.EmployeeID,
+			EmployeeName: issue.EmployeeName, EmployeePhone: issue.EmployeePhone, Department: issue.Department, Quantity: 1,
+			AssignmentType: issue.AssignmentType, Status: "issued", IssuedAt: now,
+			DueDate: issue.DueDate, IssuedBy: actor, TicketNumber: issue.TicketNumber, Notes: issue.Notes,
+		}
+		if err := tx.Create(&issueRow).Error; err != nil {
+			return err
+		}
+		autoTicketNumber, err := createInventoryHandoverTicketTx(tx, issueRow, actor, "issued")
+		if err != nil {
+			return err
+		}
+		issueRow.AutoTicketNumber = autoTicketNumber
+		if err := tx.Model(&issueRow).Update("auto_ticket_number", autoTicketNumber).Error; err != nil {
+			return err
+		}
+		saved = issueRow
+		return tx.Create(&inventoryMovementRecord{
+			ItemID: itemRow.ID, IssueID: issueRow.ID, ItemName: itemRow.Name, Category: itemRow.Category,
+			MovementType: "issued", Quantity: 1, EmployeeName: issue.EmployeeName,
+			EmployeeID: issue.EmployeeID, Department: issue.Department, EmployeePhone: issue.EmployeePhone, AssignmentType: issue.AssignmentType,
+			AutoTicketNumber: autoTicketNumber, ActorName: actor, Notes: inventoryIssueNote(issue), CreatedAt: now,
+		}).Error
 	})
 	if err != nil {
 		return domain.InventoryIssue{}, err
@@ -371,16 +451,33 @@ func (r *PlatformRepository) TransferInventory(ctx context.Context, issueID uint
 			return domain.ErrInventoryIssueClosed
 		}
 		previousName := issue.EmployeeName
-		issue.EmployeeName, issue.EmployeeID, issue.Department = recipient.EmployeeName, recipient.EmployeeID, recipient.Department
-		if err := tx.Model(&issue).Updates(map[string]any{"employee_name": issue.EmployeeName, "employee_id": issue.EmployeeID, "department": issue.Department}).Error; err != nil {
+		issue.EmployeeName, issue.EmployeeID, issue.Department, issue.EmployeePhone = recipient.EmployeeName, recipient.EmployeeID, recipient.Department, recipient.EmployeePhone
+		issue.IssuedBy = actor
+		autoTicketNumber, err := createInventoryHandoverTicketTx(tx, issue, actor, "transferred")
+		if err != nil {
+			return err
+		}
+		issue.AutoTicketNumber = autoTicketNumber
+		updates := map[string]any{"employee_name": issue.EmployeeName, "employee_id": issue.EmployeeID, "department": issue.Department, "employee_phone": issue.EmployeePhone, "auto_ticket_number": autoTicketNumber, "issued_by": issue.IssuedBy}
+		if issue.Category == "laptop" {
+			issue.RecipientReceivedAt = nil
+			issue.RecipientReceivedBy = ""
+			issue.RecipientReceivedName = ""
+			issue.RecipientNote = ""
+			updates["recipient_received_at"] = nil
+			updates["recipient_received_by"] = ""
+			updates["recipient_received_name"] = ""
+			updates["recipient_note"] = ""
+		}
+		if err := tx.Model(&issue).Updates(updates).Error; err != nil {
 			return err
 		}
 		saved = issue
 		return tx.Create(&inventoryMovementRecord{
 			ItemID: issue.ItemID, IssueID: issue.ID, ItemName: issue.ItemName, Category: issue.Category,
 			MovementType: "transferred", Quantity: issue.Quantity - issue.ReturnedQuantity,
-			EmployeeName: issue.EmployeeName, EmployeeID: issue.EmployeeID, Department: issue.Department,
-			AssignmentType: issue.AssignmentType, ActorName: actor, Notes: "Transferred from " + previousName,
+			EmployeeName: issue.EmployeeName, EmployeeID: issue.EmployeeID, Department: issue.Department, EmployeePhone: issue.EmployeePhone,
+			AutoTicketNumber: autoTicketNumber, AssignmentType: issue.AssignmentType, ActorName: actor, Notes: "Transferred from " + previousName,
 			CreatedAt: time.Now().UTC(),
 		}).Error
 	})
@@ -388,6 +485,42 @@ func (r *PlatformRepository) TransferInventory(ctx context.Context, issueID uint
 		return domain.InventoryIssue{}, err
 	}
 	return inventoryIssueFromRecord(saved), nil
+}
+
+func createInventoryHandoverTicketTx(tx *gorm.DB, issue inventoryIssueRecord, actor, action string) (string, error) {
+	var counter ticketNumberCounter
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&counter, 1).Error; err != nil {
+		return "", err
+	}
+	counter.LastValue++
+	if err := tx.Model(&counter).Update("last_value", counter.LastValue).Error; err != nil {
+		return "", err
+	}
+	number := fmt.Sprintf("TKT-%06d", counter.LastValue)
+	now := time.Now().UTC()
+	ticket := ticketRecord{
+		TicketNumber: number, EmployeeName: issue.EmployeeName, EmployeeID: issue.EmployeeID,
+		Department: issue.Department, Problem: inventoryHandoverTicketProblem(action), AssetTag: issue.AssetTag, CreatedBy: actor,
+		Priority: "low", SLADueAt: now.Add(72 * time.Hour), Phone: issue.EmployeePhone,
+		Status: domain.StatusDone, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := tx.Create(&ticket).Error; err != nil {
+		return "", err
+	}
+	return number, nil
+}
+
+func inventoryHandoverTicketProblem(action string) string {
+	if action == "transferred" {
+		return "Equipment transfer recorded."
+	}
+	if action == "received" {
+		return "Equipment receipt confirmed."
+	}
+	if action == "returned" {
+		return "Equipment return received."
+	}
+	return "Equipment handover completed."
 }
 
 func (r *PlatformRepository) ReturnInventory(ctx context.Context, issueID uint, quantity int, actor, notes string) (domain.InventoryIssue, error) {
@@ -423,11 +556,18 @@ func (r *PlatformRepository) ReturnInventory(ctx context.Context, issueID uint, 
 		} else {
 			issue.Status = "partially_returned"
 		}
-		if err := tx.Model(&issue).Updates(map[string]any{"returned_quantity": issue.ReturnedQuantity, "status": issue.Status, "returned_at": issue.ReturnedAt}).Error; err != nil {
+		returnEvent := issue
+		returnEvent.Quantity = quantity
+		autoTicketNumber, err := createInventoryHandoverTicketTx(tx, returnEvent, actor, "returned")
+		if err != nil {
+			return err
+		}
+		issue.AutoTicketNumber = autoTicketNumber
+		if err := tx.Model(&issue).Updates(map[string]any{"returned_quantity": issue.ReturnedQuantity, "status": issue.Status, "returned_at": issue.ReturnedAt, "auto_ticket_number": autoTicketNumber}).Error; err != nil {
 			return err
 		}
 		saved = issue
-		return tx.Create(&inventoryMovementRecord{ItemID: item.ID, IssueID: issue.ID, ItemName: item.Name, Category: item.Category, MovementType: "returned", Quantity: quantity, EmployeeName: issue.EmployeeName, EmployeeID: issue.EmployeeID, Department: issue.Department, AssignmentType: issue.AssignmentType, ActorName: actor, Notes: notes, CreatedAt: time.Now().UTC()}).Error
+		return tx.Create(&inventoryMovementRecord{ItemID: item.ID, IssueID: issue.ID, ItemName: item.Name, Category: item.Category, MovementType: "returned", Quantity: quantity, EmployeeName: issue.EmployeeName, EmployeeID: issue.EmployeeID, Department: issue.Department, EmployeePhone: issue.EmployeePhone, AutoTicketNumber: autoTicketNumber, AssignmentType: issue.AssignmentType, ActorName: actor, Notes: notes, CreatedAt: time.Now().UTC()}).Error
 	})
 	if err != nil {
 		return domain.InventoryIssue{}, err
@@ -440,7 +580,7 @@ func inventoryItemFromRecord(row inventoryItemRecord) domain.InventoryItem {
 }
 
 func inventoryIssueFromRecord(row inventoryIssueRecord) domain.InventoryIssue {
-	return domain.InventoryIssue{ID: row.ID, ItemID: row.ItemID, ItemName: row.ItemName, Category: row.Category, AssetTag: row.AssetTag, EmployeeID: row.EmployeeID, EmployeeName: row.EmployeeName, Department: row.Department, Quantity: row.Quantity, ReturnedQuantity: row.ReturnedQuantity, AssignmentType: row.AssignmentType, Status: row.Status, IssuedAt: row.IssuedAt, DueDate: row.DueDate, ReturnedAt: row.ReturnedAt, IssuedBy: row.IssuedBy, TicketNumber: row.TicketNumber, Notes: row.Notes}
+	return domain.InventoryIssue{ID: row.ID, ItemID: row.ItemID, ItemName: row.ItemName, Category: row.Category, AssetTag: row.AssetTag, EmployeeID: row.EmployeeID, EmployeeName: row.EmployeeName, EmployeePhone: row.EmployeePhone, AutoTicketNumber: row.AutoTicketNumber, Department: row.Department, Quantity: row.Quantity, ReturnedQuantity: row.ReturnedQuantity, AssignmentType: row.AssignmentType, Status: row.Status, IssuedAt: row.IssuedAt, RecipientReceivedAt: row.RecipientReceivedAt, RecipientReceivedBy: row.RecipientReceivedBy, RecipientReceivedName: row.RecipientReceivedName, RecipientNote: row.RecipientNote, DueDate: row.DueDate, ReturnedAt: row.ReturnedAt, IssuedBy: row.IssuedBy, TicketNumber: row.TicketNumber, Notes: row.Notes}
 }
 
 func optionalInventoryString(value string) *string {

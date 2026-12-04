@@ -75,45 +75,54 @@ func IsSerializedInventoryCategory(category string) bool {
 }
 
 type InventoryIssue struct {
-	ID               uint       `json:"id"`
-	ItemID           uint       `json:"item_id"`
-	ItemName         string     `json:"item_name"`
-	Category         string     `json:"category"`
-	AssetTag         string     `json:"asset_tag"`
-	EmployeeID       string     `json:"employee_id"`
-	EmployeeName     string     `json:"employee_name"`
-	Department       string     `json:"department"`
-	Quantity         int        `json:"quantity"`
-	ReturnedQuantity int        `json:"returned_quantity"`
-	AssignmentType   string     `json:"assignment_type"`
-	Status           string     `json:"status"`
-	IssuedAt         time.Time  `json:"issued_at"`
-	DueDate          string     `json:"due_date"`
-	ReturnedAt       *time.Time `json:"returned_at,omitempty"`
-	IssuedBy         string     `json:"issued_by"`
-	TicketNumber     string     `json:"ticket_number"`
-	Notes            string     `json:"notes"`
+	ID                    uint       `json:"id"`
+	ItemID                uint       `json:"item_id"`
+	ItemName              string     `json:"item_name"`
+	Category              string     `json:"category"`
+	AssetTag              string     `json:"asset_tag"`
+	EmployeeID            string     `json:"employee_id"`
+	EmployeeName          string     `json:"employee_name"`
+	EmployeePhone         string     `json:"employee_phone"`
+	AutoTicketNumber      string     `json:"auto_ticket_number"`
+	Department            string     `json:"department"`
+	Quantity              int        `json:"quantity"`
+	ReturnedQuantity      int        `json:"returned_quantity"`
+	AssignmentType        string     `json:"assignment_type"`
+	Status                string     `json:"status"`
+	IssuedAt              time.Time  `json:"issued_at"`
+	RecipientReceivedAt   *time.Time `json:"recipient_received_at,omitempty"`
+	RecipientReceivedBy   string     `json:"recipient_received_by,omitempty"`
+	RecipientReceivedName string     `json:"recipient_received_name,omitempty"`
+	RecipientNote         string     `json:"recipient_note,omitempty"`
+	DueDate               string     `json:"due_date"`
+	ReturnedAt            *time.Time `json:"returned_at,omitempty"`
+	IssuedBy              string     `json:"issued_by"`
+	TicketNumber          string     `json:"ticket_number"`
+	Notes                 string     `json:"notes"`
 }
 
 type InventoryMovement struct {
-	ID             uint      `json:"id"`
-	ItemID         uint      `json:"item_id"`
-	IssueID        uint      `json:"issue_id,omitempty"`
-	ItemName       string    `json:"item_name"`
-	Category       string    `json:"category"`
-	MovementType   string    `json:"movement_type"`
-	Quantity       int       `json:"quantity"`
-	EmployeeName   string    `json:"employee_name"`
-	EmployeeID     string    `json:"employee_id"`
-	Department     string    `json:"department"`
-	AssignmentType string    `json:"assignment_type"`
-	ActorName      string    `json:"actor_name"`
-	Notes          string    `json:"notes"`
-	CreatedAt      time.Time `json:"created_at"`
+	ID               uint      `json:"id"`
+	ItemID           uint      `json:"item_id"`
+	IssueID          uint      `json:"issue_id,omitempty"`
+	ItemName         string    `json:"item_name"`
+	Category         string    `json:"category"`
+	MovementType     string    `json:"movement_type"`
+	Quantity         int       `json:"quantity"`
+	EmployeeName     string    `json:"employee_name"`
+	EmployeeID       string    `json:"employee_id"`
+	Department       string    `json:"department"`
+	EmployeePhone    string    `json:"employee_phone"`
+	AutoTicketNumber string    `json:"auto_ticket_number"`
+	AssignmentType   string    `json:"assignment_type"`
+	ActorName        string    `json:"actor_name"`
+	Notes            string    `json:"notes"`
+	CreatedAt        time.Time `json:"created_at"`
 }
 
 type InventoryMovementFilter struct {
 	Query        string
+	Category     string
 	MovementType string
 	From         *time.Time
 	Until        *time.Time
@@ -200,6 +209,7 @@ type PlatformRepository interface {
 	ArchiveInventoryItem(context.Context, uint, string) (InventoryItem, error)
 	AddInventoryStock(context.Context, uint, int, string, string) (InventoryItem, error)
 	IssueInventory(context.Context, InventoryIssue, string) (InventoryIssue, error)
+	RegisterAndIssueLaptop(context.Context, InventoryItem, InventoryIssue, string) (InventoryIssue, error)
 	TransferInventory(context.Context, uint, InventoryIssue, string) (InventoryIssue, error)
 	ReturnInventory(context.Context, uint, int, string, string) (InventoryIssue, error)
 	ListChanges(context.Context, string) ([]ChangeRequest, error)

@@ -77,6 +77,7 @@ type NotificationUseCase interface {
 	MarkRead(ctx context.Context, userID, notificationID uint) (bool, error)
 	MarkAllRead(ctx context.Context, userID uint) error
 	ReopenAssignedWork(ctx context.Context, userID uint) error
+	ConfirmLaptopIssueReceipt(ctx context.Context, userID, issueID uint, receiverName, note string) (bool, error)
 }
 
 type TaskEventNotifier interface {
@@ -85,6 +86,10 @@ type TaskEventNotifier interface {
 
 type TicketEventNotifier interface {
 	NotifyTicketEvent(ctx context.Context, ticket domain.Ticket, event, detail string) error
+}
+
+type InventoryIssueNotifier interface {
+	NotifyLaptopIssueAcceptance(ctx context.Context, issue domain.InventoryIssue) error
 }
 
 type ActivityUseCase interface {
@@ -107,12 +112,13 @@ type PlatformUseCase interface {
 	SaveAsset(ctx context.Context, item domain.Asset) (domain.Asset, error)
 	InventorySummary(ctx context.Context) (domain.InventorySummary, error)
 	InventoryOverview(ctx context.Context, search, category string) (domain.InventoryOverview, error)
-	InventoryMovementHistory(ctx context.Context, query, movementType, fromDate, toDate string, limit, offset int) (domain.InventoryMovementPage, error)
+	InventoryMovementHistory(ctx context.Context, query, category, movementType, fromDate, toDate string, limit, offset int) (domain.InventoryMovementPage, error)
 	CreateInventoryItem(ctx context.Context, item domain.InventoryItem, actor string) (domain.InventoryItem, error)
 	UpdateInventoryItem(ctx context.Context, item domain.InventoryItem, actor string) (domain.InventoryItem, error)
 	ArchiveInventoryItem(ctx context.Context, itemID uint, actor string) (domain.InventoryItem, error)
 	AddInventoryStock(ctx context.Context, itemID uint, quantity int, actor, notes string) (domain.InventoryItem, error)
 	IssueInventory(ctx context.Context, issue domain.InventoryIssue, actor string) (domain.InventoryIssue, error)
+	RegisterAndIssueLaptop(ctx context.Context, item domain.InventoryItem, issue domain.InventoryIssue, actor string) (domain.InventoryIssue, error)
 	TransferInventory(ctx context.Context, issueID uint, recipient domain.InventoryIssue, actor string) (domain.InventoryIssue, error)
 	ReturnInventory(ctx context.Context, issueID uint, quantity int, actor, notes string) (domain.InventoryIssue, error)
 	Changes(ctx context.Context, status string) ([]domain.ChangeRequest, error)
@@ -314,6 +320,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	router.StaticFile("/experience.css", "./static/experience.css")
 	router.StaticFile("/workspace-design.css", "./static/workspace-design.css")
 	router.StaticFile("/ui-refinements.css", "./static/ui-refinements.css")
+	router.StaticFile("/premium-palette.css", "./static/premium-palette.css")
 	router.StaticFile("/theme.js", "./static/theme.js")
 	router.StaticFile("/notifications.js", "./static/notifications.js")
 	router.StaticFile("/inventory.js", "./static/inventory.js")
@@ -322,7 +329,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	router.StaticFile("/admin-enhancements.js", "./static/admin-enhancements.js")
 	site.Use(func(c *gin.Context) {
 		path := c.Request.URL.Path
-		if path == "/" || path == "/dashboard" || path == "/workspace" || path == "/inventory" || path == "/login" || path == "/account/security" || path == "/admin" || path == "/admin/tasks" || path == "/admin/inventory" || path == "/admin/users" || path == "/admin/audit" || path == "/admin/health" {
+		if path == "/" || path == "/dashboard" || path == "/workspace" || path == "/inventory" || strings.HasPrefix(path, "/inventory/") || path == "/login" || path == "/account/security" || path == "/admin" || path == "/admin/tasks" || path == "/admin/inventory" || path == "/admin/users" || path == "/admin/audit" || path == "/admin/health" {
 			c.Header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
 			c.Header("Pragma", "no-cache")
 		}
@@ -332,6 +339,9 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	site.StaticFile("/dashboard", "./static/index.html")
 	site.StaticFile("/workspace", "./static/operations.html")
 	site.StaticFile("/inventory", "./static/operations.html")
+	for _, path := range []string{"/inventory/overview", "/inventory/equipment", "/inventory/assignments", "/inventory/history", "/inventory/laptops", "/inventory/laptops/assign", "/inventory/laptops/permanent", "/inventory/laptops/temporary"} {
+		site.StaticFile(path, "./static/operations.html")
+	}
 	site.StaticFile("/admin", "./static/admin.html")
 	site.StaticFile("/admin/tasks", "./static/admin-tasks.html")
 	if security != nil {
@@ -353,6 +363,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 		api.POST("/auth/mfa/confirm", handler.confirmMFASetup)
 		api.POST("/auth/mfa/disable", handler.disableMFA)
 		api.GET("/admin/users", handler.requireRoles("admin"), handler.listUsers)
+		api.GET("/it-team", handler.listITTeam)
 		api.POST("/admin/users", handler.requireRoles("admin"), handler.createUser)
 		api.PUT("/admin/users/:id", handler.requireRoles("admin"), handler.updateUser)
 		api.GET("/admin/audit", handler.requireRoles("admin", "manager"), handler.listAudit)
@@ -361,6 +372,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 			api.GET("/notifications", handler.listNotifications)
 			api.POST("/notifications/read-all", handler.markAllNotificationsRead)
 			api.POST("/notifications/:id/read", handler.markNotificationRead)
+			api.POST("/platform/inventory/issues/:id/receive", handler.confirmLaptopIssueReceipt)
 		}
 		if activities != nil {
 			api.GET("/work/:type/:id/activity", handler.listWorkActivity)
@@ -403,6 +415,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 		api.GET("/platform/inventory/history", handler.inventoryMovementHistory)
 		api.GET("/platform/inventory/history.csv", handler.exportInventoryMovementHistory)
 		api.POST("/platform/inventory/issues", handler.issueInventory)
+		api.POST("/platform/inventory/laptops/issue", handler.registerAndIssueLaptop)
 		api.POST("/platform/inventory/issues/:id/return", handler.returnInventory)
 		api.GET("/platform/changes", handler.listChanges)
 		api.GET("/platform/incidents", handler.listIncidents)
@@ -724,7 +737,7 @@ func (h *Handler) inventoryMovementHistory(c *gin.Context) {
 	if !ok {
 		return
 	}
-	page, err := h.platform.InventoryMovementHistory(c.Request.Context(), c.Query("q"), c.Query("type"), c.Query("from"), c.Query("to"), limit, offset)
+	page, err := h.platform.InventoryMovementHistory(c.Request.Context(), c.Query("q"), c.Query("category"), c.Query("type"), c.Query("from"), c.Query("to"), limit, offset)
 	if err != nil {
 		platformFailure(c, err)
 		return
@@ -733,23 +746,32 @@ func (h *Handler) inventoryMovementHistory(c *gin.Context) {
 }
 
 func (h *Handler) exportInventoryMovementHistory(c *gin.Context) {
-	page, err := h.platform.InventoryMovementHistory(c.Request.Context(), c.Query("q"), c.Query("type"), c.Query("from"), c.Query("to"), 10000, 0)
+	page, err := h.platform.InventoryMovementHistory(c.Request.Context(), c.Query("q"), c.Query("category"), c.Query("type"), c.Query("from"), c.Query("to"), 10000, 0)
 	if err != nil {
 		platformFailure(c, err)
 		return
 	}
 	rows := make([][]string, 0, len(page.Movements))
 	for _, movement := range page.Movements {
+		department, employeePhone := movement.Department, movement.EmployeePhone
+		if movement.EmployeeName != "" {
+			if department == "" {
+				department = "Not recorded"
+			}
+			if employeePhone == "" {
+				employeePhone = "Not recorded"
+			}
+		}
 		rows = append(rows, []string{
-			strconv.FormatUint(uint64(movement.ID), 10), movement.CreatedAt.UTC().Format(time.RFC3339),
+			strconv.FormatUint(uint64(movement.ID), 10), movement.CreatedAt.In(time.FixedZone("Asia/Dhaka", 6*60*60)).Format(time.RFC3339),
 			movement.MovementType, movement.ItemName, movement.Category, strconv.Itoa(movement.Quantity),
-			movement.EmployeeName, movement.EmployeeID, movement.Department, movement.AssignmentType, movement.ActorName,
-			movement.Notes, strconv.FormatUint(uint64(movement.IssueID), 10),
+			movement.EmployeeName, movement.EmployeeID, department, employeePhone, movement.AssignmentType, movement.ActorName,
+			movement.Notes, strconv.FormatUint(uint64(movement.IssueID), 10), movement.AutoTicketNumber,
 		})
 	}
 	writeCSVResponse(c, "inventory-history-"+time.Now().UTC().Format("20060102-150405")+".csv", []string{
-		"Movement ID", "Created at (UTC)", "Movement", "Equipment", "Category", "Quantity",
-		"Employee", "Employee ID", "Department", "Assignment type", "Recorded by", "Notes", "Issue ID",
+		"Movement ID", "Created at (Asia/Dhaka)", "Movement", "Equipment", "Category", "Quantity",
+		"Employee", "Employee ID", "Department", "Employee phone", "Assignment type", "Given by / recorded by", "Notes", "Issue ID", "Auto ticket number",
 	}, rows)
 }
 
@@ -1135,6 +1157,24 @@ func (h *Handler) issueInventory(c *gin.Context) {
 		platformFailure(c, err)
 		return
 	}
+	h.notifyLaptopIssueAcceptance(c.Request.Context(), issue)
+	c.JSON(http.StatusCreated, gin.H{"issue": issue})
+}
+
+func (h *Handler) registerAndIssueLaptop(c *gin.Context) {
+	var request struct {
+		Item  domain.InventoryItem  `json:"item"`
+		Issue domain.InventoryIssue `json:"issue"`
+	}
+	if !bindPlatformJSON(c, &request) {
+		return
+	}
+	issue, err := h.platform.RegisterAndIssueLaptop(c.Request.Context(), request.Item, request.Issue, currentCreatorName(c))
+	if err != nil {
+		platformFailure(c, err)
+		return
+	}
+	h.notifyLaptopIssueAcceptance(c.Request.Context(), issue)
 	c.JSON(http.StatusCreated, gin.H{"issue": issue})
 }
 
@@ -1172,7 +1212,18 @@ func (h *Handler) transferInventory(c *gin.Context) {
 		platformFailure(c, err)
 		return
 	}
+	h.notifyLaptopIssueAcceptance(c.Request.Context(), issue)
 	c.JSON(http.StatusOK, gin.H{"issue": issue})
+}
+
+func (h *Handler) notifyLaptopIssueAcceptance(ctx context.Context, issue domain.InventoryIssue) {
+	notifier, ok := h.notifications.(InventoryIssueNotifier)
+	if !ok || issue.Category != "laptop" || issue.AssignmentType != "temporary" && issue.AssignmentType != "permanent" {
+		return
+	}
+	if err := notifier.NotifyLaptopIssueAcceptance(ctx, issue); err != nil {
+		log.Printf("could not create laptop receipt notification for issue %d: %v", issue.ID, err)
+	}
 }
 
 func (h *Handler) listChanges(c *gin.Context) {
@@ -1758,6 +1809,73 @@ func (h *Handler) markAllNotificationsRead(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"read": true})
+}
+
+func (h *Handler) confirmLaptopIssueReceipt(c *gin.Context) {
+	user, ok := currentAuthenticatedUser(c)
+	if !ok {
+		c.AbortWithStatus(http.StatusUnauthorized)
+		return
+	}
+	issueID, ok := parsePathID(c)
+	if !ok {
+		return
+	}
+	var request struct {
+		ReceiverName string `json:"receiver_name"`
+		Note         string `json:"note"`
+	}
+	if !bindPlatformJSON(c, &request) {
+		return
+	}
+	if strings.TrimSpace(request.ReceiverName) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "select the IT team member who received the laptop"})
+		return
+	}
+	if len([]rune(request.Note)) > 1000 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "receipt note must be 1000 characters or fewer"})
+		return
+	}
+	confirmed, err := h.notifications.ConfirmLaptopIssueReceipt(c.Request.Context(), user.ID, issueID, request.ReceiverName, request.Note)
+	if err != nil {
+		log.Printf("laptop receipt confirmation failed for issue %d by user %d: %v", issueID, user.ID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not accept this laptop"})
+		return
+	}
+	if !confirmed {
+		c.JSON(http.StatusNotFound, gin.H{"error": "the employee name did not match this loan, or this account cannot confirm it"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"received": true})
+}
+
+func (h *Handler) listITTeam(c *gin.Context) {
+	if h.security == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "IT team directory is unavailable"})
+		return
+	}
+	users, err := h.security.ListUsers(c.Request.Context())
+	if err != nil {
+		log.Printf("IT team directory read failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not load the IT team directory"})
+		return
+	}
+	query := strings.ToLower(strings.TrimSpace(c.Query("q")))
+	matches := make([]gin.H, 0, len(users))
+	for _, member := range users {
+		if !member.Active || member.Role != "admin" && member.Role != "manager" && member.Role != "agent" {
+			continue
+		}
+		name := strings.TrimSpace(member.DisplayName)
+		if name == "" {
+			name = member.Username
+		}
+		if query != "" && !strings.Contains(strings.ToLower(name), query) && !strings.Contains(strings.ToLower(member.Username), query) {
+			continue
+		}
+		matches = append(matches, gin.H{"Name": name, "EmployeeID": member.Username, "Department": strings.ToUpper(member.Role)})
+	}
+	c.JSON(http.StatusOK, gin.H{"matches": matches})
 }
 
 type taskGetter interface {

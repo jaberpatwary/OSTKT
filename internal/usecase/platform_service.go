@@ -2,7 +2,10 @@ package usecase
 
 import (
 	"context"
+	cryptorand "crypto/rand"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -127,18 +130,22 @@ func (s *PlatformService) InventorySummary(ctx context.Context) (domain.Inventor
 	return s.repository.InventorySummary(ctx, today)
 }
 
-func (s *PlatformService) InventoryMovementHistory(ctx context.Context, query, movementType, fromDate, toDate string, limit, offset int) (domain.InventoryMovementPage, error) {
+func (s *PlatformService) InventoryMovementHistory(ctx context.Context, query, category, movementType, fromDate, toDate string, limit, offset int) (domain.InventoryMovementPage, error) {
 	query = strings.TrimSpace(query)
 	if runeCount(query) > 200 {
 		query = string([]rune(query)[:200])
 	}
+	category = strings.ToLower(strings.TrimSpace(category))
+	if category != "" && !inventoryCategories[category] {
+		return domain.InventoryMovementPage{}, ErrInvalidPlatformInput
+	}
 	movementType = strings.ToLower(strings.TrimSpace(movementType))
 	switch movementType {
-	case "", "stock_added", "issued", "returned", "archived", "details_updated", "transferred":
+	case "", "stock_added", "issued", "receipt_confirmed", "returned", "archived", "details_updated", "transferred":
 	default:
 		return domain.InventoryMovementPage{}, ErrInvalidPlatformInput
 	}
-	filter := domain.InventoryMovementFilter{Query: query, MovementType: movementType}
+	filter := domain.InventoryMovementFilter{Query: query, Category: category, MovementType: movementType}
 	if fromDate != "" {
 		date, err := time.ParseInLocation("2006-01-02", fromDate, s.location)
 		if err != nil {
@@ -174,6 +181,17 @@ func (s *PlatformService) InventoryMovementHistory(ctx context.Context, query, m
 }
 
 func (s *PlatformService) CreateInventoryItem(ctx context.Context, item domain.InventoryItem, actor string) (domain.InventoryItem, error) {
+	item, err := prepareInventoryItem(item)
+	if err != nil {
+		return domain.InventoryItem{}, err
+	}
+	if runeCount(actor) > 160 {
+		actor = string([]rune(actor)[:160])
+	}
+	return s.repository.CreateInventoryItem(ctx, item, cleanField(actor))
+}
+
+func prepareInventoryItem(item domain.InventoryItem) (domain.InventoryItem, error) {
 	item.Name = cleanField(item.Name)
 	item.Category = strings.ToLower(cleanField(item.Category))
 	item.Manufacturer = cleanField(item.Manufacturer)
@@ -215,10 +233,7 @@ func (s *PlatformService) CreateInventoryItem(ctx context.Context, item domain.I
 		item.AssetTag = ""
 		item.SerialNumber = ""
 	}
-	if runeCount(actor) > 160 {
-		actor = string([]rune(actor)[:160])
-	}
-	return s.repository.CreateInventoryItem(ctx, item, cleanField(actor))
+	return item, nil
 }
 
 func (s *PlatformService) UpdateInventoryItem(ctx context.Context, item domain.InventoryItem, actor string) (domain.InventoryItem, error) {
@@ -284,14 +299,50 @@ func (s *PlatformService) AddInventoryStock(ctx context.Context, itemID uint, qu
 }
 
 func (s *PlatformService) IssueInventory(ctx context.Context, issue domain.InventoryIssue, actor string) (domain.InventoryIssue, error) {
+	issue, err := s.prepareInventoryIssue(issue, actor, true)
+	if err != nil {
+		return domain.InventoryIssue{}, err
+	}
+	return s.repository.IssueInventory(ctx, issue, cleanField(actor))
+}
+
+func (s *PlatformService) RegisterAndIssueLaptop(ctx context.Context, item domain.InventoryItem, issue domain.InventoryIssue, actor string) (domain.InventoryIssue, error) {
+	item.Category = "laptop"
+	item.TotalQuantity = 1
+	item.MinimumStock = 0
+	if strings.TrimSpace(item.AssetTag) == "" {
+		var tag [5]byte
+		if _, err := cryptorand.Read(tag[:]); err != nil {
+			return domain.InventoryIssue{}, fmt.Errorf("generate laptop asset tag: %w", err)
+		}
+		item.AssetTag = "LAP-Q-" + strings.ToUpper(hex.EncodeToString(tag[:]))
+	}
+	item, err := prepareInventoryItem(item)
+	if err != nil || item.Category != "laptop" || item.Condition != "good" {
+		return domain.InventoryIssue{}, ErrInvalidPlatformInput
+	}
+	issue.ItemID = 0
+	issue.Quantity = 1
+	issue, err = s.prepareInventoryIssue(issue, actor, false)
+	if err != nil {
+		return domain.InventoryIssue{}, err
+	}
+	if runeCount(actor) > 160 {
+		actor = string([]rune(actor)[:160])
+	}
+	return s.repository.RegisterAndIssueLaptop(ctx, item, issue, cleanField(actor))
+}
+
+func (s *PlatformService) prepareInventoryIssue(issue domain.InventoryIssue, actor string, requireItemID bool) (domain.InventoryIssue, error) {
 	issue.EmployeeName = cleanField(issue.EmployeeName)
 	issue.EmployeeID = cleanField(issue.EmployeeID)
+	issue.EmployeePhone = cleanField(issue.EmployeePhone)
 	issue.Department = cleanField(issue.Department)
 	issue.AssignmentType = strings.ToLower(strings.TrimSpace(issue.AssignmentType))
 	issue.DueDate = strings.TrimSpace(issue.DueDate)
 	issue.TicketNumber = strings.ToUpper(cleanField(issue.TicketNumber))
 	issue.Notes = strings.TrimSpace(issue.Notes)
-	if issue.ItemID == 0 || issue.EmployeeName == "" || issue.Quantity < 1 || issue.Quantity > 1000000 || runeCount(issue.EmployeeName) > 160 || runeCount(issue.EmployeeID) > 80 || runeCount(issue.Department) > 120 || runeCount(issue.TicketNumber) > 40 || runeCount(issue.Notes) > 1000 || runeCount(actor) > 160 {
+	if requireItemID && issue.ItemID == 0 || issue.EmployeeName == "" || issue.Quantity < 1 || issue.Quantity > 1000000 || runeCount(issue.EmployeeName) > 160 || runeCount(issue.EmployeeID) > 80 || runeCount(issue.EmployeePhone) > 80 || runeCount(issue.Department) > 120 || runeCount(issue.TicketNumber) > 40 || runeCount(issue.Notes) > 1000 || runeCount(actor) > 160 {
 		return domain.InventoryIssue{}, ErrInvalidPlatformInput
 	}
 	if issue.AssignmentType != "temporary" && issue.AssignmentType != "permanent" {
@@ -304,7 +355,7 @@ func (s *PlatformService) IssueInventory(ctx context.Context, issue domain.Inven
 	} else {
 		issue.DueDate = ""
 	}
-	return s.repository.IssueInventory(ctx, issue, cleanField(actor))
+	return issue, nil
 }
 
 func (s *PlatformService) ReturnInventory(ctx context.Context, issueID uint, quantity int, actor, notes string) (domain.InventoryIssue, error) {
@@ -317,8 +368,9 @@ func (s *PlatformService) ReturnInventory(ctx context.Context, issueID uint, qua
 func (s *PlatformService) TransferInventory(ctx context.Context, issueID uint, recipient domain.InventoryIssue, actor string) (domain.InventoryIssue, error) {
 	recipient.EmployeeName = cleanField(recipient.EmployeeName)
 	recipient.EmployeeID = cleanField(recipient.EmployeeID)
+	recipient.EmployeePhone = cleanField(recipient.EmployeePhone)
 	recipient.Department = cleanField(recipient.Department)
-	if issueID == 0 || recipient.EmployeeName == "" || runeCount(recipient.EmployeeName) > 160 || runeCount(recipient.EmployeeID) > 80 || runeCount(recipient.Department) > 120 || runeCount(actor) > 160 {
+	if issueID == 0 || recipient.EmployeeName == "" || runeCount(recipient.EmployeeName) > 160 || runeCount(recipient.EmployeeID) > 80 || runeCount(recipient.EmployeePhone) > 80 || runeCount(recipient.Department) > 120 || runeCount(actor) > 160 {
 		return domain.InventoryIssue{}, ErrInvalidPlatformInput
 	}
 	return s.repository.TransferInventory(ctx, issueID, recipient, cleanField(actor))

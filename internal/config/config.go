@@ -18,6 +18,7 @@ type Config struct {
 	ExcelSheet            string
 	IncludeInactive       bool
 	Timezone              string
+	Environment           string
 	GinMode               string
 	TrustedProxies        string
 	AppUser               string
@@ -54,7 +55,7 @@ func Load() (Config, error) {
 	if err != nil || backupIntervalSeconds < 60 {
 		return Config{}, fmt.Errorf("BACKUP_INTERVAL_SECONDS must be an integer of at least 60")
 	}
-	return Config{
+	cfg := Config{
 		Port:                  value("PORT", "8080"),
 		DatabaseURL:           value("DATABASE_URL", ""),
 		SQLitePath:            value("SQLITE_PATH", "tickets.db"),
@@ -62,6 +63,7 @@ func Load() (Config, error) {
 		ExcelSheet:            value("EXCEL_SHEET", "Master File"),
 		IncludeInactive:       strings.EqualFold(value("INCLUDE_INACTIVE", "true"), "true"),
 		Timezone:              value("APP_TIMEZONE", "Asia/Dhaka"),
+		Environment:           strings.ToLower(value("APP_ENV", "development")),
 		GinMode:               value("GIN_MODE", ""),
 		TrustedProxies:        value("TRUSTED_PROXIES", ""),
 		AppUser:               value("APP_USER", ""),
@@ -86,7 +88,46 @@ func Load() (Config, error) {
 		SLABusinessEnd:        value("SLA_BUSINESS_END", "17:00"),
 		SLABusinessDays:       value("SLA_BUSINESS_DAYS", "Mon,Tue,Wed,Thu,Fri"),
 		SLAHolidays:           value("SLA_HOLIDAYS", ""),
-	}, nil
+	}
+	if err := cfg.Validate(); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+// Validate rejects unsafe production settings while leaving local development
+// convenient. Production deployments must opt in explicitly with APP_ENV.
+func (cfg Config) Validate() error {
+	switch cfg.Environment {
+	case "development", "test", "production":
+	default:
+		return fmt.Errorf("APP_ENV must be development, test, or production")
+	}
+	if cfg.Environment != "production" {
+		return nil
+	}
+	if !strings.EqualFold(cfg.GinMode, "release") {
+		return fmt.Errorf("GIN_MODE must be release in production")
+	}
+	if cfg.AppUser == "" || len([]byte(cfg.AppPassword)) < 16 || strings.EqualFold(cfg.AppPassword, cfg.AppUser) {
+		return fmt.Errorf("production bootstrap credentials require a username and a password of at least 16 bytes that differs from the username")
+	}
+	if strings.EqualFold(cfg.AppPassword, "admin") || strings.EqualFold(cfg.AppPassword, "password") || strings.EqualFold(cfg.AppPassword, "changeme") || strings.EqualFold(cfg.AppPassword, "admin123") || strings.EqualFold(cfg.AppPassword, "password123") {
+		return fmt.Errorf("production bootstrap password is a commonly used default")
+	}
+	if !cfg.SessionCookieSecure {
+		return fmt.Errorf("SESSION_COOKIE_SECURE must be true in production")
+	}
+	if strings.TrimSpace(cfg.TrustedProxies) == "" {
+		return fmt.Errorf("TRUSTED_PROXIES must identify the reverse proxy in production")
+	}
+	if !cfg.OffsiteBackupRequired || strings.TrimSpace(cfg.BackupDir) == "" {
+		return fmt.Errorf("production requires a backup directory and OFFSITE_BACKUP_REQUIRED=true")
+	}
+	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(cfg.DatabaseURL)), "postgres://") && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(cfg.DatabaseURL)), "postgresql://") {
+		return fmt.Errorf("DATABASE_URL must use PostgreSQL in production")
+	}
+	return nil
 }
 
 func value(key, fallback string) string {

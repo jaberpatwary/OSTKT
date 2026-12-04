@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const categoryNames = { laptop: 'Laptop', pc: 'Desktop PC', monitor: 'Monitor', keyboard: 'Keyboard', mouse: 'Mouse', headphone: 'Headphone', webcam: 'Webcam', ssd: 'SSD', hdd: 'HDD', other: 'Other' };
   const isSerializedCategory = (category) => category === 'laptop' || category === 'pc';
-  const movementNames = { stock_added: 'Stock received', issued: 'Issued to employee', returned: 'Returned to stock', archived: 'Equipment removed', details_updated: 'Equipment details updated', transferred: 'Transferred to employee' };
+  const movementNames = { stock_added: 'Stock received', issued: 'Issued to employee', returned: 'Returned to stock', archived: 'Equipment removed', details_updated: 'Equipment details updated', transferred: 'Transferred to employee', receipt_confirmed: 'Receipt confirmed' };
   const number = (value) => new Intl.NumberFormat().format(Number(value) || 0);
   const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   let inventory = { items: [], issues: [], movements: [], summary: {} };
@@ -15,6 +15,10 @@
   let employeeMatches = [];
   let employeeActiveIndex = -1;
   let selectedInventoryEmployee = null;
+  let currentInventoryUser = null;
+  let laptopReceiptSearchTimer = 0;
+  let laptopReceiptMatches = [];
+  let laptopReceiptActiveIndex = -1;
   let inventorySearchTimer = 0;
   let inventoryRequestSequence = 0;
   let inventoryHistoryOffset = 0;
@@ -25,7 +29,89 @@
   let transferEmployeeMatches = [];
   let transferEmployeeActiveIndex = -1;
   let transferSelectedEmployee = null;
-  const isInventoryAdminPage = location.pathname.replace(/\/+$/, '') === '/admin/inventory';
+  const currentInventoryPath = location.pathname.replace(/\/+$/, '') || '/';
+  const isInventoryAdminPage = currentInventoryPath === '/admin/inventory';
+  const isInventoryRoute = currentInventoryPath === '/inventory' || currentInventoryPath.startsWith('/inventory/') || isInventoryAdminPage;
+  const inventoryViewRoutes = {
+    overview: '/inventory',
+    equipment: '/inventory/equipment',
+    assignments: '/inventory/assignments',
+    history: '/inventory/history',
+    admin: '/admin/inventory',
+    'laptops-dashboard': '/inventory/laptops',
+    'laptops-assign': '/inventory/laptops/assign',
+    'laptop-permanent': '/inventory/laptops/permanent',
+    'laptop-temporary': '/inventory/laptops/temporary',
+  };
+  const inventoryRouteViews = Object.fromEntries(Object.entries(inventoryViewRoutes).map(([view, path]) => [path, view]));
+  const inventoryViewCopy = {
+    overview: ['ASSET OPERATIONS · OVERVIEW', 'Inventory overview', 'See stock levels, equipment categories, and items that need attention.'],
+    equipment: ['ASSET OPERATIONS · EQUIPMENT', 'Equipment catalogue', 'Search equipment and issue available items to employees.'],
+    assignments: ['ASSET OPERATIONS · ASSIGNMENTS', 'Assigned equipment', 'Review current holders, temporary loans, returns, and transfers.'],
+    history: ['ASSET OPERATIONS · ACTIVITY', 'Inventory activity', 'Find past issues, returns, transfers, stock receipts, and removals.'],
+    admin: ['ASSET OPERATIONS · MANAGEMENT', 'Manage inventory', 'Register equipment, record new stock, and review inventory alerts.'],
+    'laptops-dashboard': ['ASSET OPERATIONS · LAPTOPS', 'Laptop dashboard', 'Review permanent assignments and temporary loans together.'],
+    'laptops-assign': ['ASSET OPERATIONS · LAPTOPS', 'Assign a laptop', 'Choose an available laptop and employee, then record the assignment.'],
+    'laptop-permanent': ['ASSET OPERATIONS · LAPTOPS', 'Permanent laptop assignment', 'Choose an available laptop or add one here while assigning it.'],
+    'laptop-temporary': ['ASSET OPERATIONS · LAPTOPS', 'Temporary laptop loan', 'Choose an available laptop or add one here while recording the return date.'],
+  };
+
+  function showInventoryView(requestedView, allowNavigation = true) {
+    const validViews = Object.keys(inventoryViewCopy);
+    let view = validViews.includes(requestedView) ? requestedView : (inventoryRouteViews[currentInventoryPath] || 'overview');
+    if (view === 'admin' && !canManage && !isInventoryAdminPage) view = 'overview';
+    const targetPath = inventoryViewRoutes[view];
+    if (allowNavigation && targetPath !== currentInventoryPath) {
+      const query = new URLSearchParams();
+      if (view === 'equipment' && $('inventoryCategoryFilter')?.value) query.set('category', $('inventoryCategoryFilter').value);
+      const queryString = query.toString();
+      location.assign(targetPath + (queryString ? `?${queryString}` : ''));
+      return view;
+    }
+    document.querySelectorAll('[data-inventory-view]').forEach((section) => {
+      const active = section.dataset.inventoryView === view;
+      section.classList.toggle('hidden', !active);
+      section.setAttribute('aria-hidden', String(!active));
+    });
+    document.querySelectorAll('[data-inventory-view-link]').forEach((link) => {
+      const active = link.dataset.inventoryViewLink === view;
+      if (active) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+      link.classList.toggle('is-active', active);
+    });
+    const laptopMenu = $('inventoryLaptopMenu');
+    if (laptopMenu) {
+      const laptopType = view === 'laptops-dashboard' ? 'dashboard' : view === 'laptops-assign' ? 'assign' : view === 'laptop-permanent' ? 'permanent' : view === 'laptop-temporary' ? 'temporary' : '';
+      const laptopView = Boolean(laptopType);
+      laptopMenu.open = false;
+      laptopMenu.querySelector('summary')?.classList.toggle('is-active', laptopView);
+      laptopMenu.querySelectorAll('[data-inventory-laptop-option]').forEach((link) => {
+        const active = link.dataset.inventoryLaptopOption === laptopType;
+        link.classList.toggle('is-active', active);
+        if (active) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      });
+    }
+    if (view === 'laptops-assign' || view === 'laptop-permanent' || view === 'laptop-temporary') prepareLaptopAssignmentForm(view);
+    const [eyebrow, title, description] = inventoryViewCopy[view];
+    const eyebrowNode = document.querySelector('.inventory-hero-eyebrow');
+    const descriptionNode = document.querySelector('.inventory-hero-copy > div > p:last-child');
+    if (eyebrowNode) eyebrowNode.lastChild.textContent = ` ${eyebrow}`;
+    if ($('inventoryPageTitle')) $('inventoryPageTitle').textContent = title;
+    if (descriptionNode) descriptionNode.textContent = description;
+    if (isInventoryRoute) document.title = `${title} · Inventory · Service Desk`;
+    if (view === 'admin' && $('inventoryAdminPanel')) $('inventoryAdminPanel').open = true;
+    return view;
+  }
+
+  const requestedCategory = new URLSearchParams(location.search).get('category');
+  const laptopRoute = currentInventoryPath === '/inventory/laptops' || currentInventoryPath.startsWith('/inventory/laptops/');
+  if (laptopRoute) $('inventoryCategoryFilter').value = 'laptop';
+  else if (requestedCategory && $('inventoryCategoryFilter') && [...$('inventoryCategoryFilter').options].some((option) => option.value === requestedCategory)) {
+    $('inventoryCategoryFilter').value = requestedCategory;
+  }
+  showInventoryView(inventoryRouteViews[currentInventoryPath] || 'overview', false);
+
   const inventorySyncKey = 'service-desk-inventory-updated';
   const inventorySyncChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('service-desk-inventory') : null;
 
@@ -44,6 +130,11 @@
     if (!value) return 'No return date';
     const date = new Date(`${value}T00:00:00Z`);
     return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+  }
+  function formatDateTime(value) {
+    if (!value) return 'Time not recorded';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? 'Time not recorded' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' }).format(date);
   }
   function setError(message = '') {
     const box = $('inventoryError');
@@ -76,6 +167,98 @@
     $('inventoryLowStockItems').textContent = number(summary.low_stock_items);
     $('inventoryWarrantyExpired').textContent = number(summary.warranty_expired);
     $('inventoryWarrantyExpiring').textContent = number(summary.warranty_expiring_30_days);
+  }
+  function prepareLaptopAssignmentForm(view) {
+    const unified = view === 'laptops-assign';
+    const temporary = view === 'laptop-temporary';
+    const host = unified ? $('inventoryLaptopAssignFormHost') : $(temporary ? 'inventoryLaptopTemporaryFormHost' : 'inventoryLaptopPermanentFormHost');
+    const workspace = $('inventoryIssueWorkspace');
+    if (host && workspace.parentElement !== host) host.append(workspace);
+    workspace.dataset.laptopAssignmentMode = view;
+    workspace.classList.remove('hidden');
+    $('inventoryIssueHeading').textContent = unified ? 'Assign a laptop' : temporary ? 'Register temporary laptop loan' : 'Register permanent laptop assignment';
+    $('inventoryIssueItemLabel').textContent = 'Choose an available laptop below, or add one here while assigning it.';
+    $('inventoryLaptopExistingPanel').classList.remove('hidden');
+    setQuickLaptopMode(false);
+    $('inventoryAssignmentTypeField').classList.toggle('hidden', !unified);
+    $('inventoryAssignmentType').value = temporary ? 'temporary' : 'permanent';
+    $('inventoryIssueQuantityField').classList.add('hidden');
+    $('inventoryIssueQuantity').value = '1';
+    $('inventoryIssueQuantity').disabled = true;
+    $('inventoryIssueCancel').classList.add('hidden');
+    updateLaptopIssueButtonText();
+    $('inventoryDueDate').min = todayDhaka();
+    updateDueDateVisibility();
+    fillLaptopAssignmentOptions();
+  }
+  function setQuickLaptopMode(enabled) {
+    const workspace = $('inventoryIssueWorkspace');
+    const existingPanel = $('inventoryLaptopExistingPanel');
+    const quickPanel = $('inventoryLaptopQuickAddPanel');
+    if (!workspace || !existingPanel || !quickPanel) return;
+    workspace.dataset.quickLaptopMode = enabled ? 'true' : 'false';
+    existingPanel.classList.toggle('hidden', enabled);
+    quickPanel.classList.toggle('hidden', !enabled);
+    const select = $('inventoryLaptopItem');
+    if (select) {
+      select.required = !enabled;
+      if (enabled) select.value = '';
+    }
+    $('inventoryIssueItemId').value = '';
+    const quickFields = ['inventoryQuickLaptopName', 'inventoryQuickLaptopManufacturer', 'inventoryQuickLaptopModel', 'inventoryQuickLaptopAssetTag', 'inventoryQuickLaptopSerial'];
+    quickFields.forEach((id) => {
+      const field = $(id);
+      if (!field) return;
+      field.disabled = !enabled;
+      field.required = enabled && id === 'inventoryQuickLaptopName';
+      if (!enabled) field.value = '';
+    });
+    const toggle = $('inventoryLaptopQuickAddToggle');
+    if (toggle) toggle.textContent = enabled ? 'Add and assign a new laptop' : 'Laptop is not listed? Add it and assign it now';
+    const mode = workspace.dataset.laptopAssignmentMode;
+    if (mode) updateLaptopIssueButtonText();
+    updateLaptopAssignmentSelection();
+  }
+  function updateLaptopIssueButtonText() {
+    const workspace = $('inventoryIssueWorkspace');
+    const mode = workspace?.dataset.laptopAssignmentMode || '';
+    if (!mode) return;
+    const temporary = mode === 'laptop-temporary' || mode === 'laptops-assign' && $('inventoryAssignmentType').value === 'temporary';
+    const quickMode = workspace.dataset.quickLaptopMode === 'true';
+    $('inventoryIssueSubmit').textContent = quickMode
+      ? temporary ? 'Add laptop and register loan' : 'Add laptop and assign permanently'
+      : mode === 'laptops-assign'
+        ? temporary ? 'Assign temporary laptop' : 'Assign permanent laptop'
+        : temporary ? 'Register temporary loan' : 'Register permanent assignment';
+  }
+  function updateLaptopAssignmentSelection() {
+    const quickMode = $('inventoryIssueWorkspace')?.dataset.quickLaptopMode === 'true';
+    if (quickMode) {
+      $('inventoryIssueItemId').value = '';
+      $('inventoryIssueSubmit').disabled = false;
+      $('inventoryIssueItemLabel').textContent = 'The new laptop will be added and assigned together.';
+      return;
+    }
+    const item = inventory.items.find((candidate) => String(candidate.id) === $('inventoryLaptopItem').value && candidate.category === 'laptop');
+    $('inventoryIssueItemId').value = item ? String(item.id) : '';
+    $('inventoryIssueItemLabel').textContent = item
+      ? `${item.name}${item.asset_tag ? ` · ${item.asset_tag}` : ''} · ready to assign`
+      : 'Choose an available tagged laptop below.';
+    $('inventoryIssueQuantity').value = '1';
+    $('inventoryIssueSubmit').disabled = laptopRoute && !item;
+  }
+  function fillLaptopAssignmentOptions() {
+    const select = $('inventoryLaptopItem');
+    if (!select || !laptopRoute) return;
+    const selectedID = select.value;
+    const available = inventory.items.filter((item) => item.category === 'laptop' && item.is_serialized && item.available_quantity > 0 && (!item.condition || item.condition === 'good'));
+    select.replaceChildren(new Option(available.length ? 'Choose a laptop…' : 'No available laptops', ''));
+    available.forEach((item) => select.add(new Option(`${item.name}${item.asset_tag ? ` · ${item.asset_tag}` : ''}`, String(item.id))));
+    if (available.some((item) => String(item.id) === selectedID)) select.value = selectedID;
+    $('inventoryLaptopSelectHint').textContent = available.length
+      ? `${available.length} available laptop(s). Each tagged laptop can be assigned only once at a time.`
+      : 'No available laptops. Ask a manager to register a laptop or record a return first.';
+    updateLaptopAssignmentSelection();
   }
   function fillStockItems() {
     const select = $('inventoryStockItem');
@@ -323,32 +506,228 @@
     $('inventoryLaptopTemporarySummary').textContent = `${number(temporaryLaptops.length)} active temporary laptop/PC loan(s)`;
     $('inventoryOtherIssuesSummary').textContent = `${number(otherIssues.length)} active peripheral, monitor, or storage assignment(s) / loan(s)`;
   }
+  function laptopDashboardCard(issue) {
+    const card = document.createElement('article');
+    card.className = 'inventory-laptop-dashboard-card';
+    const heading = document.createElement('div');
+    heading.className = 'flex min-w-0 items-start justify-between gap-3';
+    const name = document.createElement('strong');
+    name.textContent = `${issue.item_name}${issue.asset_tag ? ` · ${issue.asset_tag}` : ''}`;
+    const canConfirmAssignment = issue.category === 'laptop' && !issue.recipient_received_at && currentUserCanConfirmLaptop(issue);
+    const status = canConfirmAssignment ? document.createElement('button') : document.createElement('span');
+    status.className = `inventory-laptop-receipt-status ${issue.recipient_received_at ? (issue.assignment_type === 'permanent' ? 'permanent' : 'received') : 'waiting'}`;
+    status.textContent = issue.assignment_type === 'permanent'
+      ? (issue.recipient_received_at ? 'Permanent' : 'Waiting for acceptance')
+      : (issue.recipient_received_at ? 'Received' : 'Waiting for receipt');
+    if (canConfirmAssignment) {
+      status.type = 'button';
+      status.title = 'Enter the recipient name to confirm receipt';
+      status.addEventListener('click', () => openLaptopReceiptConfirmation(issue));
+    }
+    heading.append(name, status);
+    const holder = document.createElement('p');
+    holder.textContent = `With ${issue.employee_name}${issue.employee_id ? ` · ID ${issue.employee_id}` : ''}`;
+    const dates = document.createElement('small');
+    dates.textContent = `Issued ${formatDate(issue.issued_at?.slice(0, 10))}${issue.due_date ? ` · Return by ${formatDate(issue.due_date)}` : ''}`;
+    const issuer = document.createElement('small');
+    issuer.textContent = `Given by ${issue.issued_by || 'Name unavailable'}`;
+    card.append(heading, holder, issuer, dates);
+    if (issue.recipient_received_at) {
+      const receipt = document.createElement('small');
+      const receiverName = issue.recipient_received_name || issue.employee_name || 'Name not recorded';
+      const confirmer = issue.recipient_received_by && compactIdentity(issue.recipient_received_by) !== compactIdentity(receiverName) ? ` · Confirmed by ${issue.recipient_received_by}` : '';
+      receipt.textContent = `Received by ${receiverName}${confirmer} · ${formatDateTime(issue.recipient_received_at)}`;
+      card.append(receipt);
+      if (issue.recipient_note) {
+        const note = document.createElement('small');
+        note.textContent = `Note: ${issue.recipient_note}`;
+        card.append(note);
+      }
+    }
+    if (canConfirmAssignment) {
+      const accept = document.createElement('button');
+      accept.type = 'button';
+      accept.className = 'inventory-laptop-accept-button';
+      accept.textContent = 'Enter name to accept';
+      accept.addEventListener('click', () => openLaptopReceiptConfirmation(issue));
+      card.append(accept);
+    }
+    return card;
+  }
+  function compactIdentity(value) {
+    return String(value ?? '').toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  }
+  function currentUserIsLaptopRecipient(issue) {
+    const username = compactIdentity(currentInventoryUser?.username);
+    const displayName = compactIdentity(currentInventoryUser?.display_name);
+    const employeeName = compactIdentity(issue.employee_name);
+    const employeeID = compactIdentity(issue.employee_id);
+    return Boolean((employeeName && (employeeName === username || employeeName === displayName)) || (employeeID && employeeID === username));
+  }
+  function currentUserCanConfirmLaptop(issue) {
+    return ['admin', 'manager', 'agent'].includes(currentInventoryUser?.role) || currentUserIsLaptopRecipient(issue);
+  }
+  function openLaptopReceiptConfirmation(issue) {
+    const workspace = $('laptopReceiptWorkspace');
+    $('laptopReceiptForm').reset();
+    $('laptopReceiptError').textContent = '';
+    $('laptopReceiptError').classList.add('hidden');
+    $('laptopReceiptItem').textContent = `${issue.item_name}${issue.asset_tag ? ` · ${issue.asset_tag}` : ''} · Assigned to: ${issue.employee_name}`;
+    workspace.dataset.issueId = String(issue.id);
+    hideLaptopReceiptSuggestions();
+    workspace.classList.remove('hidden');
+    workspace.classList.add('flex');
+    $('laptopReceiptEmployeeName').focus({ preventScroll: true });
+  }
+  function closeLaptopReceiptConfirmation() {
+    const workspace = $('laptopReceiptWorkspace');
+    workspace.classList.add('hidden');
+    workspace.classList.remove('flex');
+    delete workspace.dataset.issueId;
+    $('laptopReceiptForm').reset();
+    $('laptopReceiptError').textContent = '';
+    $('laptopReceiptError').classList.add('hidden');
+    hideLaptopReceiptSuggestions();
+    window.clearTimeout(laptopReceiptSearchTimer);
+  }
+  function hideLaptopReceiptSuggestions() {
+    const box = $('laptopReceiptSuggestions');
+    box.classList.add('hidden');
+    box.replaceChildren();
+    $('laptopReceiptEmployeeName').setAttribute('aria-expanded', 'false');
+    laptopReceiptMatches = [];
+    laptopReceiptActiveIndex = -1;
+  }
+  function chooseLaptopReceiptEmployee(index) {
+    const employee = laptopReceiptMatches[index];
+    if (!employee) return;
+    $('laptopReceiptEmployeeName').value = employee.Name || '';
+    hideLaptopReceiptSuggestions();
+  }
+  async function searchLaptopReceiptEmployees() {
+    const query = $('laptopReceiptEmployeeName').value.trim();
+    if (query.length < 2) {
+      hideLaptopReceiptSuggestions();
+      return;
+    }
+    try {
+      const data = await api('/api/it-team?q=' + encodeURIComponent(query));
+      if (query !== $('laptopReceiptEmployeeName').value.trim()) return;
+      laptopReceiptMatches = Array.isArray(data.matches) ? data.matches.slice(0, 8) : [];
+      const box = $('laptopReceiptSuggestions');
+      box.replaceChildren();
+      laptopReceiptMatches.forEach((employee, index) => {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.role = 'option';
+        option.className = 'block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-800 hover:bg-teal-50';
+        option.setAttribute('aria-selected', String(index === laptopReceiptActiveIndex));
+        const name = document.createElement('strong');
+        name.textContent = employee.Name || 'Employee';
+        const details = document.createElement('small');
+        details.className = 'ml-2 text-xs text-slate-500';
+        details.textContent = [employee.EmployeeID ? `ID ${employee.EmployeeID}` : '', employee.Department || ''].filter(Boolean).join(' · ');
+        option.append(name, details);
+        option.addEventListener('click', () => chooseLaptopReceiptEmployee(index));
+        box.append(option);
+      });
+      box.classList.toggle('hidden', laptopReceiptMatches.length === 0);
+      $('laptopReceiptEmployeeName').setAttribute('aria-expanded', String(laptopReceiptMatches.length > 0));
+    } catch {
+      hideLaptopReceiptSuggestions();
+    }
+  }
+  function renderLaptopDashboard() {
+    const permanentList = $('laptopDashboardPermanentList');
+    if (!permanentList) return;
+    // The dashboard is an action queue: once the recipient confirms receipt,
+    // keep that assignment in Assignments/History but remove it from here.
+    const laptops = inventory.issues.filter((issue) => issue.category === 'laptop' && !issue.recipient_received_at);
+    const permanent = laptops.filter((issue) => issue.assignment_type === 'permanent');
+    const temporary = laptops.filter((issue) => issue.assignment_type === 'temporary');
+    $('laptopDashboardPermanentCount').textContent = number(permanent.length);
+    $('laptopDashboardTemporaryCount').textContent = number(temporary.length);
+    $('laptopDashboardAwaitingCount').textContent = number(laptops.length);
+    permanentList.replaceChildren(...permanent.map(laptopDashboardCard));
+    $('laptopDashboardTemporaryList').replaceChildren(...temporary.map(laptopDashboardCard));
+    const permanentEmpty = $('laptopDashboardPermanentEmpty');
+    permanentEmpty.classList.toggle('hidden', permanent.length > 0);
+    permanentEmpty.textContent = 'No permanent laptop assignments are waiting for receipt.';
+    const temporaryEmpty = $('laptopDashboardTemporaryEmpty');
+    temporaryEmpty.classList.toggle('hidden', temporary.length > 0);
+    temporaryEmpty.textContent = 'No temporary laptop loans are waiting for receipt.';
+    const temporaryHeading = $('laptopDashboardTemporaryHeading');
+    if (temporaryHeading) temporaryHeading.textContent = 'Temporary loans waiting for receipt';
+    const temporaryDescription = $('laptopDashboardTemporaryDescription');
+    if (temporaryDescription) temporaryDescription.textContent = 'Only unreceived temporary laptops appear here';
+    const permanentHeading = $('laptopDashboardPermanentHeading');
+    if (permanentHeading) permanentHeading.textContent = 'Permanent assignments waiting for receipt';
+    const permanentDescription = $('laptopDashboardPermanentDescription');
+    if (permanentDescription) permanentDescription.textContent = 'Only unreceived permanent laptops appear here';
+  }
   function renderMovements() {
     const list = $('inventoryMovementsList');
     list.replaceChildren();
     inventoryHistory.movements.forEach((movement) => {
       const row = document.createElement('article');
-      row.className = 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 py-2.5';
-      const description = document.createElement('div');
-      description.className = 'min-w-0';
-      const heading = document.createElement('p');
-      heading.className = 'text-sm font-bold text-slate-800';
-      heading.textContent = `${movementNames[movement.movement_type] || movement.movement_type} · ${movement.item_name}`;
-      const sub = document.createElement('p');
-      sub.className = 'mt-0.5 text-xs text-slate-500';
-      sub.textContent = [movement.employee_name, movement.employee_id ? `ID ${movement.employee_id}` : '', movement.department, movement.assignment_type, movement.actor_name, movement.notes].filter(Boolean).join(' · ') || 'No additional note';
-      description.append(heading, sub);
-      const meta = document.createElement('span');
-      meta.className = 'shrink-0 text-right text-xs font-semibold text-slate-500';
+      row.className = 'inventory-history-entry';
+      const content = document.createElement('div');
+      content.className = 'inventory-history-entry-content';
+      const header = document.createElement('div');
+      header.className = 'inventory-history-entry-header';
+      const kind = document.createElement('span');
+      kind.className = 'inventory-history-type-pill';
+      kind.dataset.movement = movement.movement_type;
+      kind.textContent = movementNames[movement.movement_type] || movement.movement_type;
+      const title = document.createElement('h3');
+      title.className = 'inventory-history-entry-title';
+      title.textContent = movement.item_name || 'Equipment';
+      header.append(kind, title);
+      if (movement.auto_ticket_number) {
+        const ticket = document.createElement('span');
+        ticket.className = 'inventory-history-ticket';
+        ticket.textContent = `Auto ticket ${movement.auto_ticket_number}`;
+        header.append(ticket);
+      }
+      const facts = document.createElement('div');
+      facts.className = 'inventory-history-entry-facts';
+      const addFact = (label, value) => {
+        if (!value) return;
+        const fact = document.createElement('span');
+        fact.className = 'inventory-history-fact';
+        const factLabel = document.createElement('strong');
+        factLabel.textContent = `${label}: `;
+        fact.append(factLabel, document.createTextNode(value));
+        facts.append(fact);
+      };
+      if (movement.employee_name) {
+        addFact('Given to', movement.employee_name);
+        if (movement.employee_id) addFact('Employee ID', movement.employee_id);
+        addFact('Department', movement.department || 'Not recorded');
+        addFact('Phone', movement.employee_phone || 'Not recorded');
+      }
+      addFact(movement.movement_type === 'issued' || movement.movement_type === 'transferred' ? 'Given by' : 'Recorded by', movement.actor_name || 'Not recorded');
+      if (movement.assignment_type) addFact('Assignment', movement.assignment_type);
+      if (movement.notes) addFact('Note', movement.notes);
+      content.append(header, facts);
+      const meta = document.createElement('div');
+      meta.className = 'inventory-history-entry-meta';
       const quantity = movement.movement_type === 'details_updated'
         ? 'Details updated'
+        : movement.movement_type === 'receipt_confirmed'
+          ? 'Receipt confirmed'
         : movement.movement_type === 'transferred'
           ? `Transferred ${number(movement.quantity)}`
           : movement.movement_type === 'archived'
             ? `Archived ${number(movement.quantity)}`
             : `${movement.movement_type === 'issued' ? '−' : '+'}${number(movement.quantity)}`;
-      meta.textContent = `${quantity} · ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'Asia/Dhaka' }).format(new Date(movement.created_at))}`;
-      row.append(description, meta);
+      const quantityLabel = document.createElement('strong');
+      quantityLabel.textContent = quantity;
+      const dateTime = document.createElement('time');
+      dateTime.dateTime = movement.created_at || '';
+      dateTime.textContent = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' }).format(new Date(movement.created_at));
+      meta.append(quantityLabel, dateTime);
+      row.append(content, meta);
       list.append(row);
     });
     $('inventoryMovementsEmpty').classList.toggle('hidden', inventoryHistory.movements.length > 0);
@@ -357,13 +736,17 @@
     const requestSequence = ++inventoryHistorySequence;
     const params = new URLSearchParams({ limit: '25', offset: String(inventoryHistoryOffset) });
     const query = $('inventoryHistorySearch').value.trim();
+    const category = $('inventoryHistoryCategory').value;
     const type = $('inventoryHistoryType').value;
     const from = $('inventoryHistoryFrom').value;
     const to = $('inventoryHistoryTo').value;
     if (query) params.set('q', query);
+    if (category) params.set('category', category);
     if (type) params.set('type', type);
     if (from) params.set('from', from);
     if (to) params.set('to', to);
+    const categoryNames = { laptop: 'Laptop', pc: 'Desktop PC', monitor: 'Monitor', keyboard: 'Keyboard', mouse: 'Mouse', headphone: 'Headphone', webcam: 'Webcam', ssd: 'SSD', hdd: 'HDD', other: 'Other equipment' };
+    $('inventoryHistoryScope').textContent = category ? `${categoryNames[category] || 'Equipment'} activity log` : 'All equipment activity logs';
     $('inventoryHistoryError').classList.add('hidden');
     $('inventoryHistoryPage').textContent = 'Loading history…';
     $('inventoryHistoryExport').href = '/api/platform/inventory/history.csv?' + new URLSearchParams([...params].filter(([key]) => key !== 'limit' && key !== 'offset')).toString();
@@ -444,6 +827,10 @@
     card.append(top, balance, meter, footer);
     card.addEventListener('click', () => {
       $('inventoryCategoryFilter').value = category === 'all' ? '' : category;
+      if (currentInventoryPath !== inventoryViewRoutes.equipment) {
+        showInventoryView('equipment');
+        return;
+      }
       loadInventory();
       $('inventoryItemsHeading').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
@@ -570,6 +957,7 @@
       window.location.assign('/admin/inventory' + itemQuery);
       return;
     }
+    showInventoryView('admin');
     const panel = $('inventoryAdminPanel');
     panel.open = true;
     if (formId === 'inventoryItemForm') {
@@ -638,7 +1026,9 @@
       setSummary(inventory.summary);
       renderItems();
       renderIssues();
-      void loadInventoryHistory();
+      renderLaptopDashboard();
+      fillLaptopAssignmentOptions();
+      if (currentInventoryPath === inventoryViewRoutes.history) void loadInventoryHistory();
       renderAdminOverview();
       if (isInventoryAdminPage && !loadInventory.prefillApplied) {
         const itemId = new URLSearchParams(location.search).get('item_id');
@@ -822,6 +1212,14 @@
   function openIssue(item) {
     $('inventoryIssueForm').reset();
     selectedInventoryEmployee = null;
+    $('inventoryLaptopSelectField')?.classList.add('hidden');
+    if ($('inventoryLaptopItem')) $('inventoryLaptopItem').required = false;
+    $('inventoryAssignmentTypeField')?.classList.remove('hidden');
+    $('inventoryIssueQuantityField')?.classList.remove('hidden');
+    $('inventoryIssueCancel').classList.remove('hidden');
+    $('inventoryIssueSubmit').disabled = false;
+    $('inventoryIssueSubmit').textContent = 'Confirm issue';
+    $('inventoryIssueWorkspace').dataset.laptopAssignmentMode = '';
     $('inventoryIssueItemId').value = String(item.id);
     $('inventoryIssueItemLabel').textContent = `${item.name}${item.asset_tag ? ` · ${item.asset_tag}` : ''} · ${item.available_quantity} available`;
     const isComputer = isSerializedCategory(item.category);
@@ -853,6 +1251,7 @@
     $('inventoryDueDateField').classList.toggle('hidden', !temporary);
     $('inventoryDueDate').required = temporary;
     if (!temporary) $('inventoryDueDate').value = '';
+    updateLaptopIssueButtonText();
   }
   function hideEmployeeSuggestions() {
     const box = $('inventoryEmployeeSuggestions');
@@ -868,6 +1267,8 @@
     $('inventoryEmployeeName').value = employee.Name || '';
     $('inventoryEmployeeId').value = employee.EmployeeID || '';
     $('inventoryEmployeeDepartment').value = employee.Department || '';
+    $('inventoryEmployeeEmail').value = employee.Email || '';
+    $('inventoryEmployeePhone').value = employee.Phone || '';
     selectedInventoryEmployee = employee;
     hideEmployeeSuggestions();
     $('inventoryAssignmentType').focus();
@@ -948,6 +1349,7 @@
     transferSelectedEmployee = employee;
     $('inventoryTransferName').value = employee.Name || '';
     $('inventoryTransferEmployeeId').value = employee.EmployeeID || '';
+    $('inventoryTransferPhone').value = employee.Phone || '';
     $('inventoryTransferDepartment').value = employee.Department || '';
     $('inventoryTransferSuggestions').replaceChildren();
     $('inventoryTransferSuggestions').classList.add('hidden');
@@ -957,6 +1359,7 @@
     const query = $('inventoryTransferName').value.trim();
     transferSelectedEmployee = null;
     $('inventoryTransferEmployeeId').value = '';
+    $('inventoryTransferPhone').value = '';
     $('inventoryTransferDepartment').value = '';
     if (query.length < 2) {
       $('inventoryTransferSuggestions').replaceChildren();
@@ -1086,6 +1489,19 @@
     const form = event.currentTarget;
     const button = $('inventoryIssueSubmit');
     const values = Object.fromEntries(new FormData(form).entries());
+    const workspace = form.closest('#inventoryIssueWorkspace');
+    const laptopMode = workspace?.dataset.laptopAssignmentMode || '';
+    const quickLaptopMode = Boolean(laptopMode && workspace.dataset.quickLaptopMode === 'true');
+    if (laptopMode && !quickLaptopMode && !values.item_id) {
+      setError('Choose an available laptop before registering the assignment.');
+      $('inventoryLaptopItem').focus();
+      return;
+    }
+    if (quickLaptopMode && !$('inventoryQuickLaptopName').value.trim()) {
+      setError('Enter the laptop name.');
+      $('inventoryQuickLaptopName').focus();
+      return;
+    }
     if (!selectedInventoryEmployee) {
       setError('Search for and select an employee from the directory before issuing equipment.');
       $('inventoryEmployeeName').focus();
@@ -1093,9 +1509,16 @@
     }
     values.employee_name = selectedInventoryEmployee.Name || '';
     values.employee_id = selectedInventoryEmployee.EmployeeID || '';
+    values.employee_phone = selectedInventoryEmployee.Phone || '';
     values.department = selectedInventoryEmployee.Department || '';
-    values.item_id = Number(values.item_id);
+    values.item_id = quickLaptopMode ? 0 : Number(values.item_id);
     values.quantity = Number(values.quantity || 1);
+    if (laptopMode === 'laptop-temporary' || laptopMode === 'laptop-permanent') {
+      values.assignment_type = laptopMode === 'laptop-temporary' ? 'temporary' : 'permanent';
+      values.quantity = 1;
+    } else if (laptopMode === 'laptops-assign') {
+      values.quantity = 1;
+    }
     if (values.assignment_type === 'temporary' && values.due_date < todayDhaka()) {
       setError('Expected return date must be today or later.');
       $('inventoryDueDate').focus();
@@ -1105,24 +1528,62 @@
     button.textContent = 'Recording issue…';
     setError();
     try {
-      await api('/api/platform/inventory/issues', { method: 'POST', body: JSON.stringify(values) });
-      setNotice(`${values.item_id ? $('inventoryIssueItemLabel').textContent.split(' · ')[0] : 'Item'} issued to ${values.employee_name}.`);
-      closeIssue();
+      const quickItem = quickLaptopMode ? {
+        name: $('inventoryQuickLaptopName').value.trim(),
+        category: 'laptop',
+        manufacturer: $('inventoryQuickLaptopManufacturer').value.trim(),
+        model: $('inventoryQuickLaptopModel').value.trim(),
+        asset_tag: $('inventoryQuickLaptopAssetTag').value.trim(),
+        serial_number: $('inventoryQuickLaptopSerial').value.trim(),
+        condition: 'good',
+        total_quantity: 1,
+        minimum_stock: 0,
+      } : null;
+      const result = await api(quickLaptopMode ? '/api/platform/inventory/laptops/issue' : '/api/platform/inventory/issues', {
+        method: 'POST',
+        body: JSON.stringify(quickLaptopMode ? { item: quickItem, issue: values } : values),
+      });
+      const issuedItemName = result.issue?.item_name || $('inventoryIssueItemLabel').textContent.split(' · ')[0] || 'Laptop';
+      const assignedTag = quickLaptopMode && result.issue?.asset_tag ? ` · Tag ${result.issue.asset_tag}` : '';
+      const isTemporaryAssignment = values.assignment_type === 'temporary';
+      setNotice(`${issuedItemName}${assignedTag} ${isTemporaryAssignment ? 'loan registered for' : 'assigned to'} ${values.employee_name}.`);
+      if (laptopMode) {
+        form.reset();
+        selectedInventoryEmployee = null;
+        setQuickLaptopMode(false);
+        $('inventoryIssueItemId').value = '';
+        $('inventoryEmployeeId').value = '';
+        $('inventoryEmployeeDepartment').value = '';
+        $('inventoryIssueItemLabel').textContent = 'Choose an available tagged laptop below.';
+        $('inventoryAssignmentType').value = laptopMode === 'laptop-temporary' ? 'temporary' : 'permanent';
+        $('inventoryIssueQuantity').value = '1';
+        $('inventoryDueDate').min = todayDhaka();
+        updateDueDateVisibility();
+      } else {
+        closeIssue();
+      }
       await loadInventory();
         notifyInventoryChanged();
     } catch (error) {
       setError(error.message || 'Inventory could not be issued.');
     } finally {
-      button.disabled = false;
-      button.textContent = 'Confirm issue';
+      const quickModeStillSelected = workspace?.dataset.quickLaptopMode === 'true';
+      button.disabled = laptopMode ? (!quickModeStillSelected && !$('inventoryLaptopItem').value) : false;
+      if (laptopMode) updateLaptopIssueButtonText();
+      else button.textContent = 'Confirm issue';
     }
   });
+  $('inventoryLaptopItem')?.addEventListener('change', updateLaptopAssignmentSelection);
+  $('inventoryLaptopQuickAddToggle')?.addEventListener('click', () => setQuickLaptopMode(true));
+  $('inventoryLaptopUseExisting')?.addEventListener('click', () => setQuickLaptopMode(false));
   $('inventoryAssignmentType').addEventListener('change', updateDueDateVisibility);
   $('inventoryIssueCancel').addEventListener('click', closeIssue);
   $('inventoryEmployeeName').addEventListener('input', () => {
     selectedInventoryEmployee = null;
     $('inventoryEmployeeId').value = '';
     $('inventoryEmployeeDepartment').value = '';
+    $('inventoryEmployeeEmail').value = '';
+    $('inventoryEmployeePhone').value = '';
     clearTimeout(employeeTimer);
     employeeTimer = window.setTimeout(searchEmployees, 220);
   });
@@ -1156,7 +1617,7 @@
     window.clearTimeout(inventoryHistorySearchTimer);
     inventoryHistorySearchTimer = window.setTimeout(() => { inventoryHistoryOffset = 0; void loadInventoryHistory(); }, 220);
   });
-  ['inventoryHistoryType', 'inventoryHistoryFrom', 'inventoryHistoryTo'].forEach((id) => {
+  ['inventoryHistoryCategory', 'inventoryHistoryType', 'inventoryHistoryFrom', 'inventoryHistoryTo'].forEach((id) => {
     $(id).addEventListener('change', () => { inventoryHistoryOffset = 0; void loadInventoryHistory(); });
   });
   $('inventoryHistoryPrev').addEventListener('click', () => {
@@ -1206,7 +1667,7 @@
     try {
       await api(`/api/platform/inventory/issues/${encodeURIComponent(issueId)}/transfer`, {
         method: 'POST',
-        body: JSON.stringify({ employee_name: transferSelectedEmployee.Name || '', employee_id: transferSelectedEmployee.EmployeeID || '', department: transferSelectedEmployee.Department || '' }),
+        body: JSON.stringify({ employee_name: transferSelectedEmployee.Name || '', employee_id: transferSelectedEmployee.EmployeeID || '', employee_phone: transferSelectedEmployee.Phone || '', department: transferSelectedEmployee.Department || '' }),
       });
       setNotice('Equipment responsibility transferred. Previous holder is preserved in history.');
       closeTransfer();
@@ -1220,15 +1681,79 @@
     }
   });
   window.addEventListener('inventory:refresh', loadInventory);
+  if ($('laptopReceiptForm')) {
+  $('laptopReceiptCancel').addEventListener('click', closeLaptopReceiptConfirmation);
+  $('laptopReceiptCancelSecondary').addEventListener('click', closeLaptopReceiptConfirmation);
+  $('laptopReceiptWorkspace').addEventListener('click', (event) => {
+    if (event.target === $('laptopReceiptWorkspace')) closeLaptopReceiptConfirmation();
+  });
+  $('laptopReceiptForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const issueId = $('laptopReceiptWorkspace').dataset.issueId;
+    const employeeName = $('laptopReceiptEmployeeName').value.trim();
+    const button = $('laptopReceiptSubmit');
+    if (!issueId || !employeeName) return;
+    button.disabled = true;
+    button.textContent = 'Confirming…';
+    $('laptopReceiptError').textContent = '';
+    $('laptopReceiptError').classList.add('hidden');
+    try {
+      await api(`/api/platform/inventory/issues/${encodeURIComponent(issueId)}/receive`, {
+        method: 'POST',
+        body: JSON.stringify({ receiver_name: employeeName, note: $('laptopReceiptNote').value.trim() }),
+      });
+      closeLaptopReceiptConfirmation();
+      setNotice(`Laptop receipt recorded for ${employeeName}.`);
+      await loadInventory();
+      window.dispatchEvent(new Event('work-notifications:refresh'));
+    } catch (error) {
+      $('laptopReceiptError').textContent = error.message || 'Select an active IT team member from the suggestions.';
+      $('laptopReceiptError').classList.remove('hidden');
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Confirm receipt';
+    }
+  });
+  $('laptopReceiptEmployeeName').addEventListener('input', () => {
+    clearTimeout(laptopReceiptSearchTimer);
+    laptopReceiptActiveIndex = -1;
+    laptopReceiptSearchTimer = window.setTimeout(searchLaptopReceiptEmployees, 220);
+  });
+  $('laptopReceiptEmployeeName').addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' && laptopReceiptMatches.length) {
+      event.preventDefault();
+      laptopReceiptActiveIndex = (laptopReceiptActiveIndex + 1) % laptopReceiptMatches.length;
+      $('laptopReceiptSuggestions').querySelectorAll('[role="option"]').forEach((option, index) => option.setAttribute('aria-selected', String(index === laptopReceiptActiveIndex)));
+    } else if (event.key === 'ArrowUp' && laptopReceiptMatches.length) {
+      event.preventDefault();
+      laptopReceiptActiveIndex = (laptopReceiptActiveIndex - 1 + laptopReceiptMatches.length) % laptopReceiptMatches.length;
+      $('laptopReceiptSuggestions').querySelectorAll('[role="option"]').forEach((option, index) => option.setAttribute('aria-selected', String(index === laptopReceiptActiveIndex)));
+    } else if (event.key === 'Enter' && laptopReceiptMatches.length) {
+      event.preventDefault();
+      chooseLaptopReceiptEmployee(laptopReceiptActiveIndex < 0 ? 0 : laptopReceiptActiveIndex);
+    } else if (event.key === 'Escape') {
+      hideLaptopReceiptSuggestions();
+    }
+  });
+  }
+  $('inventoryLaptopMenu')?.querySelectorAll('[data-inventory-laptop-option]').forEach((link) => {
+    link.addEventListener('click', () => { $('inventoryLaptopMenu').open = false; });
+  });
+  $('laptopDashboardAwaitingToggle')?.addEventListener('click', () => {
+    document.querySelector('.inventory-laptop-dashboard-columns')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   inventorySyncChannel?.addEventListener('message', (event) => { if (event.data === 'changed') loadInventory(); });
   window.addEventListener('storage', (event) => { if (event.key === inventorySyncKey) loadInventory(); });
 
   api('/api/auth/me').then((data) => {
+    currentInventoryUser = data.user || null;
     canManage = ['admin', 'manager'].includes(data.user?.role);
+    renderLaptopDashboard();
+    showInventoryView(inventoryRouteViews[currentInventoryPath] || 'overview', false);
     document.querySelectorAll('#inventoryWorkspace [data-managers], #panel-inventory [data-managers]').forEach((form) => form.classList.toggle('hidden', !canManage));
     $('inventoryAssistantInput').disabled = !canManage;
     $('inventoryAssistantImage').disabled = !canManage;
     $('inventoryAssistantSend').disabled = !canManage;
     if (!canManage) $('inventoryAssistantInput').placeholder = 'Inventory entry requires an admin or manager account.';
-  }).catch(() => { canManage = false; }).finally(loadInventory);
+  }).catch(() => { canManage = false; showInventoryView(inventoryRouteViews[currentInventoryPath] || 'overview', false); }).finally(loadInventory);
 })();

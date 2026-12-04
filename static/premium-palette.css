@@ -1,0 +1,223 @@
+/* Service Desk signature palette: warm porcelain, evergreen, and restrained brass. */
+:root {
+  color-scheme: light;
+  --premium-ink: #21362e;
+  --premium-muted: #626f65;
+  --premium-line: #d9e0d7;
+  --premium-surface: #fffef9;
+  --premium-accent: #1d5a4b;
+  --premium-accent-strong: #154538;
+  --premium-accent-soft: #e8f1eb;
+  --premium-teal: #1d5a4b;
+  --premium-shadow: 0 18px 48px rgb(36 53 43 / .08);
+  --ui-focus: rgb(29 90 75 / .22);
+  --workspace-accent: #1d5a4b;
+  --workspace-accent-strong: #154538;
+  --workspace-accent-soft: #e8f1eb;
+  --workspace-accent-rgb: 29 90 75;
+}
+
+html[data-accent="evergreen"] {
+  --workspace-accent: #1d5a4b;
+  --workspace-accent-strong: #154538;
+  --workspace-accent-soft: #e8f1eb;
+  --workspace-accent-rgb: 29 90 75;
+}
+html[data-accent="brass"] {
+  --workspace-accent: #805e2d;
+  --workspace-accent-strong: #69491f;
+  --workspace-accent-soft: #f6efdf;
+  --workspace-accent-rgb: 128 94 45;
+}
+html[data-accent="slate"] {
+  --workspace-accent: #53665d;
+  --workspace-accent-strong: #394b43;
+  --workspace-accent-soft: #edf1ed;
+  --workspace-accent-rgb: 83 102 93;
+}
+
+html.dark {
+  color-scheme: dark;
+  --premium-ink: #edf2ec;
+  --premium-muted: #a6b4a9;
+  --premium-line: #30433a;
+  --premium-surface: #17271f;
+  --premium-accent: #8cbea5;
+  --premium-accent-strong: #b4d4c0;
+  --premium-accent-soft: #243b30;
+  --premium-teal: #8cbea5;
+  --premium-shadow: 0 20px 52px rgb(0 0 0 / .25);
+  --ui-focus: rgb(140 190 165 / .28);
+}
+
+html.dark[data-accent="evergreen"] {
+  --workspace-accent: #8cbea5;
+  --workspace-accent-strong: #b4d4c0;
+  --workspace-accent-soft: #243b30;
+  --workspace-accent-rgb: 140 190 165;
+}
+html.dark[data-accent="brass"] {
+  --workspace-accent: #d2b272;
+  --workspace-accent-strong: #e7cb91;
+  --workspace-accent-soft: #3b3221;
+  --workspace-accent-rgb: 210 178 114;
+}
+html.dark[data-accent="slate"] {
+  --workspace-accent: #aabbb0;
+  --workspace-accent-strong: #d0ddd4;
+  --workspace-accent-soft: #293a31;
+  --workspace-accent-rgb: 170 187 176;
+}
+
+body {
+  color: var(--premium-ink) !important;
+  background:
+    radial-gradient(ellipse at 3% 0%, rgb(189 159 96 / .10), transparent 34rem),
+    radial-gradient(ellipse at 98% 3%, rgb(67 119 94 / .09), transparent 32rem),
+    #f5f4ed !important;
+  font-family: "Manrope", "Hind Siliguri", system-ui, sans-serif !important;
+}
+html.dark body {
+  color: var(--premium-ink) !important;
+  background:
+    radial-gradient(ellipse at 3% 0%, rgb(143 113 60 / .12), transparent 34rem),
+    radial-gradient(ellipse at 98% 3%, rgb(46 101 73 / .13), transparent 32rem),
+    #101a15 !important;
+}
+body::before {
+  background-image: linear-gradient(rgb(62 81 67 / .025) 1px, transparent 1px), linear-gradient(90deg, rgb(62 81 67 / .025) 1px, transparent 1px) !important;
+}
+html.dark body::before {
+  background-image: linear-gradient(rgb(176 199 181 / .035) 1px, transparent 1px), linear-gradient(90deg, rgb(176 199 181 / .035) 1px, transparent 1px) !important;
+}
+
+body :is(input, select, textarea) {
+  border-color: var(--premium-line) !important;
+  color: var(--premium-ink);
+}
+html:not(.dark) body :is(input, textarea)::placeholder { color: #626f65 !important; }
+html:not(.dark) body :is(.text-slate-500, .text-slate-400, .text-gray-500, .text-gray-400) { color: #626f65 !important; }
+body :is(button, a, input, select, textarea):focus-visible {
+  outline-color: var(--ui-focus) !important;
+}
+html:not(.dark) body :is(.bg-white, .bg-white\/70, .bg-white\/75, .bg-white\/80) {
+  background-color: #fffef9 !important;
+}
+html:not(.dark) body :is(.bg-slate-50, .bg-slate-50\/70, .bg-indigo-50, .bg-violet-50, .bg-blue-50, .bg-cyan-50, .bg-teal-50) {
+  background-color: #f0f3ed !important;
+}
+html.dark body :is(.bg-white, .bg-white\/70, .bg-white\/75, .bg-white\/80, .bg-slate-50, .bg-slate-50\/70, .bg-slate-100, .bg-indigo-50, .bg-violet-50, .bg-blue-50, .bg-cyan-50, .bg-teal-50) {
+  background-color: #17271f !important;
+}
+html.dark body :is(.text-slate-900, .text-slate-800) { color: #edf2ec !important; }
+html.dark body :is(.text-slate-700, .text-slate-600) { color: #d3ded5 !important; }
+html.dark body :is(.text-slate-500, .text-slate-400) { color: #a6b4a9 !important; }
+
+body > main > header.bg-gradient-to-r,
+body > main > header[class*="bg-gradient"],
+#dashboardSection > header,
+.task-page-header,
+#taskAdminHeader,
+.inventory-hero {
+  border-color: rgb(217 198 151 / .34) !important;
+  background:
+    radial-gradient(ellipse at 88% 0%, rgb(185 151 82 / .26), transparent 34%),
+    linear-gradient(118deg, #18372d 0%, #205444 58%, #315c49 100%) !important;
+  color: #fffdf4 !important;
+}
+body > main > header.bg-gradient-to-r :is(h1, h2, p, a, button),
+body > main > header[class*="bg-gradient"] :is(h1, h2, p, a, button),
+#dashboardSection > header :is(h1, h2, p, a, button),
+.task-page-header :is(h1, h2, p, a, button),
+#taskAdminHeader :is(h1, h2, p, a, button),
+.inventory-hero :is(h1, h2, p, a, button) {
+  color: inherit;
+}
+body > main > header.bg-gradient-to-r :is(button, a),
+body > main > header[class*="bg-gradient"] :is(button, a),
+#dashboardSection > header :is(button, a),
+.task-page-header :is(button, a),
+#taskAdminHeader :is(button, a),
+.inventory-hero :is(button, a) {
+  border-color: rgb(232 219 185 / .36) !important;
+  background-color: rgb(255 255 255 / .10) !important;
+}
+
+body :is(#dashboardSection, #ticketSection, #operationsModuleShell, .surface, .record-card, .task-admin-card, .task-analytics-card, .dashboard-analytics-disclosure, .task-form-card) {
+  border-color: var(--premium-line) !important;
+}
+html:not(.dark) body :is(#dashboardSection, #ticketSection, #operationsModuleShell, .surface, .record-card, .task-admin-card, .task-analytics-card, .dashboard-analytics-disclosure, .task-form-card) {
+  background-color: var(--premium-surface) !important;
+}
+html.dark body :is(#dashboardSection, #ticketSection, #operationsModuleShell, .surface, .record-card, .task-admin-card, .task-analytics-card, .dashboard-analytics-disclosure, .task-form-card) {
+  background-color: var(--premium-surface) !important;
+  color: var(--premium-ink) !important;
+}
+
+html[data-accent] body :is(.bg-indigo-600, .bg-violet-600, .bg-blue-600, .bg-cyan-600, .assistant-send-button, #taskCreateButton, .task-header-button-primary) {
+  border-color: var(--workspace-accent) !important;
+  background-color: var(--workspace-accent) !important;
+  background-image: linear-gradient(110deg, var(--workspace-accent), var(--workspace-accent-strong)) !important;
+  color: #fffdf4 !important;
+}
+html[data-accent] body :is(.hover\:bg-indigo-700:hover, .hover\:bg-violet-700:hover, .hover\:bg-blue-700:hover, .hover\:bg-cyan-700:hover) {
+  background-color: var(--workspace-accent-strong) !important;
+  background-image: none !important;
+}
+html[data-accent] body :is(.text-indigo-600, .text-indigo-700, .text-violet-600, .text-violet-700, .text-blue-600, .text-blue-700) {
+  color: var(--workspace-accent) !important;
+}
+html[data-accent] body :is(.border-indigo-100, .border-indigo-200, .border-violet-100, .border-violet-200, .border-blue-100, .border-blue-200) {
+  border-color: color-mix(in srgb, var(--workspace-accent) 22%, var(--premium-line)) !important;
+}
+
+.workspace-rail {
+  border-color: var(--premium-line) !important;
+  background: linear-gradient(180deg, #fffef9, #f0f3ed) !important;
+  color: var(--premium-ink) !important;
+}
+html.dark .workspace-rail {
+  border-color: var(--premium-line) !important;
+  background: linear-gradient(180deg, #17271f, #111d17) !important;
+  color: var(--premium-ink) !important;
+}
+.workspace-rail-link.is-active {
+  border-color: color-mix(in srgb, var(--workspace-accent) 26%, transparent) !important;
+  background: color-mix(in srgb, var(--workspace-accent) 11%, #fffef9) !important;
+  color: var(--workspace-accent-strong) !important;
+}
+html.dark .workspace-rail-link.is-active {
+  background: color-mix(in srgb, var(--workspace-accent) 20%, #17271f) !important;
+  color: #edf2ec !important;
+}
+#workspaceTabs { border-color: var(--premium-line) !important; background: var(--premium-surface) !important; }
+.workspace-tab.is-active { background: linear-gradient(120deg, var(--workspace-accent), var(--workspace-accent-strong)) !important; }
+.assistant-panel > header, .assistant-panel-fullscreen > header {
+  border-color: color-mix(in srgb, var(--workspace-accent) 38%, var(--premium-line)) !important;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--workspace-accent) 24%, #17271f), #1c342a) !important;
+}
+.assistant-panel, .assistant-panel-fullscreen { border-color: var(--premium-line) !important; }
+
+html.dark body select { color-scheme: dark; }
+html.dark body select option { background: #17271f; color: #edf2ec; }
+::selection { background: rgb(164 127 61 / .25); color: inherit; }
+
+/* Login has a compact, standalone layout rather than the shared app shell. */
+body:has(> main.card) { background: #101a15 !important; color: #edf2ec !important; }
+body > main.card {
+  border-color: #30463a !important;
+  background: linear-gradient(155deg, #1a2a21, #121e18) !important;
+  color: #edf2ec !important;
+  box-shadow: 0 28px 80px rgb(0 0 0 / .38) !important;
+}
+body > main.card .mark { background: linear-gradient(145deg, #1d5a4b, #9b793f) !important; }
+body > main.card .language-switch { border-color: #3a5144 !important; background: #111c16 !important; }
+body > main.card .language-option[aria-pressed="true"] { background: #2b4234 !important; color: #f5f4ed !important; }
+body > main.card input { border-color: #3a5144 !important; background: #101a15 !important; color: #edf2ec !important; }
+body > main.card input:focus { border-color: #8cbea5 !important; box-shadow: 0 0 0 3px rgb(140 190 165 / .22) !important; }
+body > main.card form > button[type="submit"] { background: linear-gradient(110deg, #1d5a4b, #154538) !important; color: #fffdf4 !important; }
+body > main.card .sub, body > main.card .foot { color: #a6b4a9 !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  body *, body *::before, body *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

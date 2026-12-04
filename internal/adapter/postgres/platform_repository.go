@@ -113,6 +113,136 @@ func (r *PlatformRepository) Migrate() error {
 	}); err != nil {
 		return err
 	}
+	if err := applySchemaMigration(r.db, "platform.0002_laptop_recipient_receipt", func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&inventoryIssueRecord{})
+	}); err != nil {
+		return err
+	}
+	if err := applySchemaMigration(r.db, "platform.0003_laptop_receipt_details", func(tx *gorm.DB) error {
+		if err := tx.AutoMigrate(&inventoryIssueRecord{}); err != nil {
+			return err
+		}
+		return tx.Exec(`UPDATE inventory_issues
+			SET recipient_received_name = COALESCE((
+					SELECT actor_name FROM inventory_movements
+					WHERE inventory_movements.issue_id = inventory_issues.id
+					AND inventory_movements.movement_type = 'receipt_confirmed'
+					ORDER BY inventory_movements.created_at DESC, inventory_movements.id DESC
+					LIMIT 1
+				), employee_name),
+				recipient_received_by = COALESCE((
+					SELECT actor_name FROM inventory_movements
+					WHERE inventory_movements.issue_id = inventory_issues.id
+					AND inventory_movements.movement_type = 'receipt_confirmed'
+					ORDER BY inventory_movements.created_at DESC, inventory_movements.id DESC
+					LIMIT 1
+				), '')
+			WHERE recipient_received_at IS NOT NULL
+			AND COALESCE(recipient_received_name, '') = ''`).Error
+	}); err != nil {
+		return err
+	}
+	if err := applySchemaMigration(r.db, "platform.0004_employee_phone_in_inventory_history", func(tx *gorm.DB) error {
+		if err := tx.AutoMigrate(&inventoryIssueRecord{}, &inventoryMovementRecord{}); err != nil {
+			return err
+		}
+		return tx.Exec(`UPDATE inventory_movements
+			SET employee_phone = (
+				SELECT employee_phone FROM inventory_issues
+				WHERE inventory_issues.id = inventory_movements.issue_id
+			)
+			WHERE COALESCE(employee_phone, '') = '' AND issue_id > 0
+			AND EXISTS (
+				SELECT 1 FROM inventory_issues
+				WHERE inventory_issues.id = inventory_movements.issue_id
+				AND COALESCE(inventory_issues.employee_phone, '') <> ''
+			)`).Error
+	}); err != nil {
+		return err
+	}
+	if err := applySchemaMigration(r.db, "platform.0005_inventory_handover_ticket_links", func(tx *gorm.DB) error {
+		if err := tx.AutoMigrate(&inventoryIssueRecord{}, &inventoryMovementRecord{}); err != nil {
+			return err
+		}
+		return tx.Exec(`UPDATE inventory_movements
+			SET auto_ticket_number = (
+				SELECT auto_ticket_number FROM inventory_issues
+				WHERE inventory_issues.id = inventory_movements.issue_id
+			)
+			WHERE COALESCE(auto_ticket_number, '') = '' AND issue_id > 0
+			AND EXISTS (
+				SELECT 1 FROM inventory_issues
+				WHERE inventory_issues.id = inventory_movements.issue_id
+				AND COALESCE(inventory_issues.auto_ticket_number, '') <> ''
+			)`).Error
+	}); err != nil {
+		return err
+	}
+	if err := applySchemaMigration(r.db, "platform.0006_compact_inventory_handover_tickets", func(tx *gorm.DB) error {
+		var handovers []inventoryMovementRecord
+		if err := tx.Where("movement_type IN ? AND COALESCE(auto_ticket_number, '') <> ''", []string{"issued", "transferred"}).Order("id ASC").Find(&handovers).Error; err != nil {
+			return err
+		}
+		for _, handover := range handovers {
+			problem := inventoryHandoverTicketProblem(handover.MovementType)
+			if err := tx.Model(&ticketRecord{}).Where("ticket_number = ? AND problem <> ?", handover.AutoTicketNumber, problem).Update("problem", problem).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if err := applySchemaMigration(r.db, "platform.0007_remove_equipment_details_from_ticket_problem", func(tx *gorm.DB) error {
+		var handovers []inventoryMovementRecord
+		if err := tx.Where("movement_type IN ? AND COALESCE(auto_ticket_number, '') <> ''", []string{"issued", "transferred"}).Order("id ASC").Find(&handovers).Error; err != nil {
+			return err
+		}
+		for _, handover := range handovers {
+			problem := inventoryHandoverTicketProblem(handover.MovementType)
+			if err := tx.Model(&ticketRecord{}).Where("ticket_number = ? AND problem <> ?", handover.AutoTicketNumber, problem).Update("problem", problem).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if err := applySchemaMigration(r.db, "platform.0008_auto_ticket_on_equipment_receipt", func(tx *gorm.DB) error {
+		var receipts []inventoryMovementRecord
+		if err := tx.Where("movement_type IN ?", []string{"receipt_confirmed", "returned"}).Order("created_at ASC, id ASC").Find(&receipts).Error; err != nil {
+			return err
+		}
+		for _, receipt := range receipts {
+			receiptIssue := inventoryIssueRecord{
+				ID: receipt.IssueID, ItemID: receipt.ItemID, ItemName: receipt.ItemName, Category: receipt.Category,
+				EmployeeID: receipt.EmployeeID, EmployeeName: receipt.EmployeeName, EmployeePhone: receipt.EmployeePhone,
+				Department: receipt.Department, Quantity: receipt.Quantity, AssignmentType: receipt.AssignmentType,
+			}
+			if receipt.IssueID > 0 {
+				var issue inventoryIssueRecord
+				if err := tx.First(&issue, receipt.IssueID).Error; err == nil {
+					receiptIssue.AssetTag = issue.AssetTag
+				} else if err != gorm.ErrRecordNotFound {
+					return err
+				}
+			}
+			action := receipt.MovementType
+			if action == "receipt_confirmed" {
+				action = "received"
+			}
+			autoTicketNumber, err := createInventoryHandoverTicketTx(tx, receiptIssue, receipt.ActorName, action)
+			if err != nil {
+				return err
+			}
+			if err := tx.Model(&inventoryMovementRecord{}).Where("id = ?", receipt.ID).Update("auto_ticket_number", autoTicketNumber).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
 	var count int64
 	if err := r.db.Model(&serviceRecord{}).Count(&count).Error; err != nil {
 		return err

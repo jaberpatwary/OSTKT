@@ -6,6 +6,7 @@ import (
 	"log"
 	"strings"
 	"time"
+	"unicode"
 
 	"ticket-system/internal/domain"
 )
@@ -271,6 +272,68 @@ func (s *NotificationService) NotifyTicketEvent(ctx context.Context, ticket doma
 	return s.repository.CreateForUsers(ctx, recipients, input)
 }
 
+// NotifyLaptopIssueAcceptance sends a receipt request only to the active account
+// matching the employee who received the laptop.
+func (s *NotificationService) NotifyLaptopIssueAcceptance(ctx context.Context, issue domain.InventoryIssue) error {
+	if s.users == nil || s.repository == nil || issue.ID == 0 || issue.Category != "laptop" || issue.AssignmentType != "temporary" && issue.AssignmentType != "permanent" || issue.RecipientReceivedAt != nil {
+		return nil
+	}
+	users, err := s.users.ListUsers(ctx)
+	if err != nil {
+		return err
+	}
+	recipients := laptopNotificationRecipients(users, issue.EmployeeName, issue.EmployeeID)
+	if len(recipients) == 0 {
+		return nil
+	}
+	createdAt := s.clock().UTC()
+	input := domain.NotificationInput{
+		EventKey: fmt.Sprintf("inventory:%d:laptop_receipt:%s", issue.ID, createdAt.Format(time.RFC3339Nano)),
+		Kind:     "inventory_laptop_receipt",
+		Severity: "warning",
+		Title:    "Confirm laptop receipt",
+		Message:  fmt.Sprintf("%s%s (%s) was assigned to you by %s. Confirm after you receive it.", issue.ItemName, laptopAssetLabel(issue.AssetTag), issue.AssignmentType, issue.IssuedBy),
+		Link:     "/inventory/laptops",
+	}
+	return s.repository.CreateForUsers(ctx, recipients, input)
+}
+
+func laptopAssetLabel(assetTag string) string {
+	if strings.TrimSpace(assetTag) == "" {
+		return ""
+	}
+	return " · " + strings.TrimSpace(assetTag)
+}
+
+func laptopNotificationRecipients(users []domain.User, employeeName, employeeID string) []uint {
+	nameKey := compactAssignedUser(employeeName)
+	idKey := compactAssignedUser(employeeID)
+	if nameKey == "" && idKey == "" {
+		return nil
+	}
+	recipients := make([]uint, 0, 1)
+	for _, user := range users {
+		if !user.Active {
+			continue
+		}
+		usernameKey := compactAssignedUser(user.Username)
+		displayKey := compactAssignedUser(user.DisplayName)
+		if nameKey != "" && (nameKey == usernameKey || nameKey == displayKey) || idKey != "" && idKey == usernameKey {
+			recipients = append(recipients, user.ID)
+		}
+	}
+	return recipients
+}
+
+func compactAssignedUser(value string) string {
+	return strings.Map(func(char rune) rune {
+		if unicode.IsLetter(char) || unicode.IsNumber(char) {
+			return unicode.ToLower(char)
+		}
+		return -1
+	}, strings.TrimSpace(value))
+}
+
 func attentionKind(now, dueAt time.Time, window time.Duration) (kind, severity string) {
 	if !dueAt.After(now) {
 		return "overdue", "urgent"
@@ -326,4 +389,8 @@ func (s *NotificationService) MarkAllRead(ctx context.Context, userID uint) erro
 
 func (s *NotificationService) ReopenAssignedWork(ctx context.Context, userID uint) error {
 	return s.repository.ReopenAssignedWork(ctx, userID)
+}
+
+func (s *NotificationService) ConfirmLaptopIssueReceipt(ctx context.Context, userID, issueID uint, receiverName, note string) (bool, error) {
+	return s.repository.ConfirmLaptopIssueReceipt(ctx, userID, issueID, receiverName, note)
 }

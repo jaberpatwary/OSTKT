@@ -248,7 +248,7 @@ For API access, save the login cookie jar and send the returned CSRF token as `X
 | Render-এ ইমেইলে `timeout` | `SMTP_PORT=2525` দিয়েছেন কিনা দেখুন |
 | মেইল spam-এ যাচ্ছে | Brevo-তে নিজের ডোমেইন authenticate করুন (SPF/DKIM) |
 | ফোন নম্বরের শুরুর 0 নেই | Phone কলাম Text ফরম্যাটে করুন |
-| UI-তে বাংলা ফন্ট আসছে না | ইন্টারনেট লাগে (Google Fonts + Tailwind CDN) |
+| UI-তে বাংলা ফন্ট আসছে না | Font files ও Tailwind CSS local assets হিসেবে bundled; `/fonts/hind-siliguri/index.css` 200 দিচ্ছে কি না দেখুন, তারপর page refresh করুন |
 | Neon কানেকশন এরর | স্ট্রিং-এ `sslmode=require` আছে কিনা দেখুন |
 
 ---

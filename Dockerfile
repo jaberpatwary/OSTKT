@@ -1,4 +1,4 @@
-FROM golang:1.22-alpine AS build
+FROM golang:1.27-alpine AS build
 
 WORKDIR /src
 RUN apk add --no-cache ca-certificates git
@@ -17,7 +17,7 @@ COPY static ./static
 COPY scripts ./scripts
 RUN npm run build:ui
 
-FROM alpine:3.21
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S app \
     && adduser -S -D -H -u 10001 -G app app \

@@ -2102,7 +2102,7 @@ func (h *Handler) downloadWorkAttachment(c *gin.Context) {
 
 func writeSecurityError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, usecase.ErrInvalidUser), errors.Is(err, usecase.ErrWeakPassword), errors.Is(err, usecase.ErrPasswordTooLong):
+	case errors.Is(err, usecase.ErrInvalidUser), errors.Is(err, usecase.ErrWeakPassword), errors.Is(err, usecase.ErrProductionPasswordPolicy), errors.Is(err, usecase.ErrPasswordTooLong):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, usecase.ErrUsernameTaken):
 		c.JSON(http.StatusConflict, gin.H{"error": "username is already in use"})

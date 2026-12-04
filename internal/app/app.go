@@ -75,8 +75,16 @@ func Run(cfg config.Config) error {
 		return fmt.Errorf("initialize attachment storage: %w", err)
 	}
 	securityService := usecase.NewSecurityService(securityRepository, cfg.MFAEncryptionKey)
+	if cfg.Environment == "production" {
+		securityService.RequireProductionPasswordPolicy()
+	}
 	if err := securityService.BootstrapAdmin(context.Background(), cfg.AppUser, cfg.AppPassword); err != nil {
 		return fmt.Errorf("bootstrap administrator account: %w", err)
+	}
+	if cfg.Environment == "production" {
+		if err := securityService.ValidateProductionPasswords(context.Background()); err != nil {
+			return fmt.Errorf("validate production account passwords: %w", err)
+		}
 	}
 
 	mailer := email.NewSender(cfg)

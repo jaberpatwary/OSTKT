@@ -15,6 +15,8 @@ Keep `CADDY_PROXY_SUBNET` separate from existing Docker networks. The app trusts
 
 Use unique generated passwords for `POSTGRES_PASSWORD`, `APP_PASS`, and `JENKINS_ADMIN_PASSWORD`. Generate URI-safe random values with `openssl rand -hex 32` (the PostgreSQL password is embedded in a connection URL). Do not commit `.env` or send its values in chat. Configure an MFA encryption key before enrolling authenticator MFA accounts.
 
+In production, new and changed user passwords must be at least 16 bytes and cannot use a common default. Startup also checks stored user hashes against common defaults and refuses to serve until they are changed. `APP_PASS` only bootstraps an empty users table; changing it does not reset an existing account. Sign in to **Users & roles** and rotate existing accounts before switching `APP_ENV` to `production`.
+
 ## Encrypted offsite backup
 
 Production mode requires a Restic repository and encryption password. Restic encrypts and authenticates the PostgreSQL dump and attachment archive before sending them to the configured S3-compatible repository. Store the repository URL, Restic password, and limited-scope bucket credentials only in `.env` or the host secret manager:

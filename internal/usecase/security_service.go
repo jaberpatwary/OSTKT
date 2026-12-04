@@ -40,22 +40,24 @@ const (
 )
 
 var (
-	ErrInvalidCredentials = errors.New("invalid username or password")
-	ErrInvalidUser        = errors.New("invalid user details")
-	ErrWeakPassword       = errors.New("password is required")
-	ErrPasswordTooLong    = errors.New("password exceeds the 8 KB security limit")
-	ErrLastAdmin          = domain.ErrLastAdmin
-	ErrUsernameTaken      = domain.ErrDuplicateKey
-	ErrInvalidSession     = errors.New("invalid or expired session")
-	ErrMFAUnavailable     = errors.New("MFA encryption is not configured")
-	ErrMFAAlreadyEnabled  = errors.New("MFA is already enabled")
-	ErrMFAInvalidCode     = errors.New("authenticator code is invalid")
-	usernamePattern       = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._@+-]{0,255}$`)
+	ErrInvalidCredentials       = errors.New("invalid username or password")
+	ErrInvalidUser              = errors.New("invalid user details")
+	ErrWeakPassword             = errors.New("password is required")
+	ErrProductionPasswordPolicy = errors.New("production passwords must be at least 16 bytes and not use a common default")
+	ErrPasswordTooLong          = errors.New("password exceeds the 8 KB security limit")
+	ErrLastAdmin                = domain.ErrLastAdmin
+	ErrUsernameTaken            = domain.ErrDuplicateKey
+	ErrInvalidSession           = errors.New("invalid or expired session")
+	ErrMFAUnavailable           = errors.New("MFA encryption is not configured")
+	ErrMFAAlreadyEnabled        = errors.New("MFA is already enabled")
+	ErrMFAInvalidCode           = errors.New("authenticator code is invalid")
+	usernamePattern             = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._@+-]{0,255}$`)
 )
 
 type SecurityService struct {
-	repository domain.SecurityRepository
-	mfaKey     []byte
+	repository               domain.SecurityRepository
+	mfaKey                   []byte
+	productionPasswordPolicy bool
 }
 
 func NewSecurityService(repository domain.SecurityRepository, encryptionKeys ...string) *SecurityService {
@@ -72,6 +74,23 @@ func NewSecurityService(repository domain.SecurityRepository, encryptionKeys ...
 	return service
 }
 
+func (s *SecurityService) RequireProductionPasswordPolicy() {
+	s.productionPasswordPolicy = true
+}
+
+func (s *SecurityService) validateNewPassword(password string) error {
+	if len(password) == 0 {
+		return ErrWeakPassword
+	}
+	if len(password) > maximumPasswordBytes {
+		return ErrPasswordTooLong
+	}
+	if s.productionPasswordPolicy && (len([]byte(password)) < 16 || isCommonDefaultPassword(password)) {
+		return ErrProductionPasswordPolicy
+	}
+	return nil
+}
+
 func (s *SecurityService) BootstrapAdmin(ctx context.Context, username, password string) error {
 	hasUsers, err := s.repository.HasUsers(ctx)
 	if err != nil {
@@ -84,11 +103,57 @@ func (s *SecurityService) BootstrapAdmin(ctx context.Context, username, password
 	if !usernamePattern.MatchString(username) {
 		return ErrInvalidUser
 	}
+	if err := s.validateNewPassword(password); err != nil {
+		return err
+	}
 	hash, err := hashPassword(password)
 	if err != nil {
 		return err
 	}
 	return s.repository.BootstrapAdmin(ctx, username, username, string(hash))
+}
+
+// ValidateProductionPasswords rejects stored accounts that still use a small
+// set of well-known bootstrap passwords. APP_PASS is only used when the user
+// table is empty, so checking it alone cannot protect an existing database.
+func (s *SecurityService) ValidateProductionPasswords(ctx context.Context) error {
+	users, err := s.repository.ListUsers(ctx)
+	if err != nil {
+		return fmt.Errorf("list stored accounts: %w", err)
+	}
+	for _, user := range users {
+		_, encodedHash, err := s.repository.FindUserByUsername(ctx, user.Username)
+		if err != nil {
+			return fmt.Errorf("inspect stored account password: %w", err)
+		}
+		if usesCommonDefaultPassword(encodedHash) {
+			return errors.New("one or more stored accounts use a common default password; change them before production")
+		}
+	}
+	return nil
+}
+
+func usesCommonDefaultPassword(encodedHash string) bool {
+	for _, candidate := range commonDefaultPasswords {
+		if verifyPassword(encodedHash, candidate) {
+			return true
+		}
+	}
+	return false
+}
+
+func isCommonDefaultPassword(password string) bool {
+	password = strings.ToLower(strings.TrimSpace(password))
+	for _, candidate := range commonDefaultPasswords {
+		if password == strings.ToLower(candidate) {
+			return true
+		}
+	}
+	return false
+}
+
+var commonDefaultPasswords = []string{
+	"admin", "Admin", "ADMIN", "password", "password123", "admin123", "changeme", "12345678",
 }
 
 func (s *SecurityService) Authenticate(ctx context.Context, username, password string) (domain.User, error) {
@@ -337,11 +402,8 @@ func (s *SecurityService) CreateUser(ctx context.Context, input domain.UserInput
 	if !usernamePattern.MatchString(input.Username) || input.DisplayName == "" || len([]rune(input.DisplayName)) > 256 || !validRole(input.Role) {
 		return domain.User{}, ErrInvalidUser
 	}
-	if input.Password == "" {
-		return domain.User{}, ErrWeakPassword
-	}
-	if len(input.Password) > maximumPasswordBytes {
-		return domain.User{}, ErrPasswordTooLong
+	if err := s.validateNewPassword(input.Password); err != nil {
+		return domain.User{}, err
 	}
 	hash, err := hashPassword(input.Password)
 	if err != nil {
@@ -359,11 +421,8 @@ func (s *SecurityService) UpdateUser(ctx context.Context, id uint, input domain.
 	}
 	var passwordHash string
 	if input.Password != "" {
-		if len(input.Password) > maximumPasswordBytes {
-			return domain.User{}, ErrPasswordTooLong
-		}
-		if input.Password == "" {
-			return domain.User{}, ErrWeakPassword
+		if err := s.validateNewPassword(input.Password); err != nil {
+			return domain.User{}, err
 		}
 		hash, err := hashPassword(input.Password)
 		if err != nil {

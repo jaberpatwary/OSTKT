@@ -1,0 +1,21 @@
+services:
+  app:
+    container_name: auto-ticket-system-qa
+    depends_on: []
+    environment:
+      DATABASE_URL: "postgres://ticket_app:${POSTGRES_PASSWORD}@auto-ticket-system-postgres:5432/ticketqa_e2e_20261204?sslmode=disable"
+      APP_USER: qaadmin
+      APP_PASS: ${QA_APP_PASS:?Set QA_APP_PASS to a disposable QA password}
+      APP_ENV: test
+      SESSION_COOKIE_SECURE: "false"
+    ports: !override ["127.0.0.1:18082:8080"]
+    volumes:
+      - ticket-qa-attachments:/data/attachments
+    networks: !override [qa_database]
+    restart: "no"
+networks:
+  qa_database:
+    external: true
+    name: auto-ticket-system_default
+volumes:
+  ticket-qa-attachments: {}

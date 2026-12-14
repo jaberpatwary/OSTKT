@@ -2,6 +2,17 @@
   'use strict';
   const storageKey = 'ost-theme';
   const root = document.documentElement;
+  const pageRefreshSelector = '#refreshBtn, #taskAdminRefresh, #dashboardRefresh, #taskRefreshButton, #inventoryRefresh, #refreshAudit, #refreshUsers, #healthRefresh, [data-refresh]';
+  document.addEventListener('click', (event) => {
+    const origin = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const button = origin?.closest(pageRefreshSelector);
+    if (!button) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const refreshURL = new URL(window.location.href);
+    refreshURL.searchParams.set('_refresh', String(Date.now()));
+    window.location.replace(refreshURL.toString());
+  }, true);
   const toggles = [...document.querySelectorAll('[data-theme-toggle]')];
   const isDark = () => root.classList.contains('dark');
 
@@ -76,12 +87,12 @@
     const dashboardPath = path === '/' || path === '/dashboard';
     const currentView = new URLSearchParams(location.search).get('view') || 'tickets';
     const links = [
-      { href: '/dashboard', label: 'Dashboard', icon: '<path d="M3 3h7v7H3zM14 3h7v4h-7zM14 10h7v11h-7zM3 13h7v8H3z"/>' },
+      { href: '/?view=tickets', label: 'Tickets', icon: '<path d="M4 5h16v14H4zM8 9h8M8 13h5"/><path d="M7 3v4m10-4v4"/>' },
       { href: '/?view=tasks', label: 'Tasks', icon: '<path d="m5 12 4 4L19 6"/><path d="M4 4h3m10 16h3"/>' },
       { href: '/?view=inventory', label: 'Inventory', icon: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 13h6M7 16h3"/>' },
-      { href: '/workspace', label: 'Operations', icon: '<path d="M3 20h18M5 20V8l7-5 7 5v12M9 20v-7h6v7"/>' },
-      { href: '/admin', label: 'Tickets', icon: '<path d="M4 5h16v14H4zM8 9h8M8 13h5"/><path d="M7 3v4m10-4v4"/>' },
+      { href: '/admin', label: 'Ticket admin', icon: '<path d="M4 5h16v14H4zM8 9h8M8 13h5"/><path d="M7 3v4m10-4v4"/>' },
       { href: '/admin/tasks', label: 'Task admin', icon: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>' },
+      { href: '/workspace', label: 'Operations', icon: '<path d="M3 20h18M5 20V8l7-5 7 5v12M9 20v-7h6v7"/>' },
       { href: '/admin/users', label: 'Users & roles', roles: ['admin'], icon: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0m2-9h4m-2-2v4"/>' },
       { href: '/admin/audit', label: 'Audit history', roles: ['admin', 'manager'], icon: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/>' },
       { href: '/admin/health', label: 'System health', roles: ['admin', 'manager'], icon: '<path d="M3 12h4l2-6 4 12 2-6h6"/><path d="M4 4h16v16H4z"/>' },
@@ -107,12 +118,12 @@
       link.className = 'workspace-rail-link';
       link.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + item.icon + '</svg><span></span>';
       link.querySelector('span').textContent = item.label;
-      const active = item.href === '/?view=tasks'
-        ? dashboardPath && currentView === 'tasks'
-        : item.href === '/?view=inventory'
-          ? (dashboardPath && currentView === 'inventory') || path === '/inventory' || path === '/admin/inventory'
-          : item.href === '/dashboard'
-            ? dashboardPath && !['tasks', 'inventory'].includes(currentView)
+      const active = item.href === '/?view=tickets'
+        ? dashboardPath && !['tasks', 'inventory'].includes(currentView)
+        : item.href === '/?view=tasks'
+          ? dashboardPath && currentView === 'tasks'
+          : item.href === '/?view=inventory'
+            ? (dashboardPath && currentView === 'inventory') || path === '/inventory' || path === '/admin/inventory'
             : path === item.href;
       if (active) { link.classList.add('is-active'); link.setAttribute('aria-current', 'page'); }
       link.addEventListener('click', () => {

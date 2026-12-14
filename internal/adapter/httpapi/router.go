@@ -76,7 +76,6 @@ type NotificationUseCase interface {
 	List(ctx context.Context, userID uint, unreadOnly bool, limit int) ([]domain.Notification, int64, error)
 	MarkRead(ctx context.Context, userID, notificationID uint) (bool, error)
 	MarkAllRead(ctx context.Context, userID uint) error
-	ReopenAssignedWork(ctx context.Context, userID uint) error
 	ConfirmLaptopIssueReceipt(ctx context.Context, userID, issueID uint, receiverName, note string) (bool, error)
 }
 
@@ -256,6 +255,13 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	}
 	router := gin.New()
 	router.Use(gin.Logger(), gin.Recovery())
+	router.Use(func(c *gin.Context) {
+		if strings.HasPrefix(c.Request.URL.Path, "/api/") {
+			c.Header("Cache-Control", "private, no-store, no-cache, must-revalidate, max-age=0")
+			c.Header("Pragma", "no-cache")
+		}
+		c.Next()
+	})
 	var trustedProxies []string
 	if strings.TrimSpace(cfg.TrustedProxies) != "" {
 		for _, proxy := range strings.Split(cfg.TrustedProxies, ",") {
@@ -313,6 +319,8 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	}
 	// Static UI assets must stay reachable before login so the login page can
 	// load its local fonts and so protected pages can style the login redirect.
+	router.StaticFile("/favicon.svg", "./static/favicon.svg")
+	router.GET("/favicon.ico", func(c *gin.Context) { c.Redirect(http.StatusTemporaryRedirect, "/favicon.svg") })
 	router.StaticFile("/theme.css", "./static/theme.css")
 	router.StaticFile("/tailwind.generated.css", "./static/tailwind.generated.css")
 	router.Static("/fonts", "./static/fonts")
@@ -1492,11 +1500,6 @@ func (h *Handler) login(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not sign in right now"})
 		return
 	}
-	if h.notifications != nil {
-		if err := h.notifications.ReopenAssignedWork(c.Request.Context(), credentials.User.ID); err != nil {
-			log.Printf("reopen assigned-work notifications failed for user %d: %v", credentials.User.ID, err)
-		}
-	}
 	h.resetLoginAttempts(clientIP)
 	maxAge := int(time.Until(credentials.ExpiresAt).Seconds())
 	c.SetSameSite(http.SameSiteLaxMode)
@@ -2245,6 +2248,18 @@ var assistantAssignees = []string{
 var assistantAssigneeAliases = map[string]string{
 	"jaber":         "Mabubul Alam Patwary",
 	"jaber patwary": "Mabubul Alam Patwary",
+	"mahbubul":      "Mabubul Alam Patwary",
+	"mahabubul":     "Mabubul Alam Patwary",
+	"patwari":       "Mabubul Alam Patwary",
+	"towhid":        "Towhedul Islam",
+	"tawhid":        "Towhedul Islam",
+	"towhidul":      "Towhedul Islam",
+	"tawhidul":      "Towhedul Islam",
+	"fakhrul":       "Muhammad Fokhrul Hasan",
+	"fukrul":        "Muhammad Fokhrul Hasan",
+	"fukrun":        "Muhammad Fokhrul Hasan",
+	"fukrul hasan":  "Muhammad Fokhrul Hasan",
+	"fukrun hasan":  "Muhammad Fokhrul Hasan",
 }
 
 func resolveAssistantAssignee(value string) string {
@@ -2268,17 +2283,38 @@ func resolveAssistantAssigneeMention(value string) string {
 	if key == "" {
 		return ""
 	}
-	var match string
+	if alias := assistantAssigneeAliases[key]; alias != "" {
+		return alias
+	}
+	wanted := strings.Fields(key)
+	matches := make(map[string]struct{})
 	for _, name := range assistantAssignees {
-		canonical := normalizeAssistantPersonName(name)
-		if strings.HasPrefix(canonical, key+" ") {
-			if match != "" {
-				return ""
+		nameTokens := strings.Fields(normalizeAssistantPersonName(name))
+		allPartsMatch := true
+		for _, part := range wanted {
+			partMatches := false
+			for _, nameToken := range nameTokens {
+				if strings.HasPrefix(nameToken, part) || (len([]rune(part)) >= 4 && assistantTokenSimilarity(part, nameToken) >= 0.72) {
+					partMatches = true
+					break
+				}
 			}
-			match = name
+			if !partMatches {
+				allPartsMatch = false
+				break
+			}
+		}
+		if allPartsMatch {
+			matches[name] = struct{}{}
 		}
 	}
-	return match
+	if len(matches) != 1 {
+		return ""
+	}
+	for name := range matches {
+		return name
+	}
+	return ""
 }
 
 func resolveTaskAssigneeMention(value string) string {
@@ -2355,11 +2391,14 @@ func fallbackTicketDetails(messages []groqapi.Message, employees []domain.Employ
 	}
 	all := strings.TrimSpace(text.String())
 	result := groqapi.TicketDetails{}
+	firstEmployeeIndex := len(all) + 1
 	for _, employee := range employees {
 		name := strings.TrimSpace(employee.Name)
-		if name != "" && strings.Contains(strings.ToLower(all), strings.ToLower(name)) {
-			result.EmployeeName = name
-			break
+		if name != "" {
+			if index := strings.Index(strings.ToLower(all), strings.ToLower(name)); index >= 0 && index < firstEmployeeIndex {
+				firstEmployeeIndex = index
+				result.EmployeeName = name
+			}
 		}
 	}
 	if result.EmployeeName == "" {
@@ -2369,6 +2408,9 @@ func fallbackTicketDetails(messages []groqapi.Message, employees []domain.Employ
 		}
 	}
 	result.Assignee = fallbackAssigneeFromText(all)
+	if result.Assignee == "" && result.EmployeeName != "" {
+		result.Assignee = fallbackAssigneeAfterEmployee(all, result.EmployeeName)
+	}
 	problem := all
 	if result.EmployeeName != "" {
 		problem = strings.ReplaceAll(problem, result.EmployeeName, "")
@@ -2377,6 +2419,19 @@ func fallbackTicketDetails(messages []groqapi.Message, employees []domain.Employ
 	problem = strings.TrimSpace(strings.Trim(problem, " ,:;.-"))
 	result.Problem = problem
 	return result
+}
+
+func fallbackAssigneeAfterEmployee(text, employeeName string) string {
+	employeeName = strings.TrimSpace(employeeName)
+	if employeeName == "" {
+		return ""
+	}
+	employeeIndex := strings.Index(strings.ToLower(text), strings.ToLower(employeeName))
+	if employeeIndex < 0 {
+		return ""
+	}
+	text = text[:employeeIndex] + text[employeeIndex+len(employeeName):]
+	return lastAssistantAssigneeMention(text)
 }
 
 func fallbackAssigneeFromText(text string) string {
@@ -2421,7 +2476,26 @@ func fallbackTaskAssigneeFromText(text string) string {
 	if len(match) > 1 {
 		return usecase.DefaultTaskAssignee
 	}
-	return ""
+	// In Task chat, a unique IT Team name fragment is an assignee even when
+	// the user does not type the word "assign". The later IT Team mention is
+	// the assignee; an earlier person remains the subject of the task.
+	text = regexp.MustCompile(`(?i)\b(?:given\s*by|requested\s*by|task\s*creator)\s*[:=]?\s*[\pL.]+(?:\s+[\pL.]+){0,3}`).ReplaceAllString(text, " ")
+	return lastAssistantAssigneeMention(text)
+}
+
+func lastAssistantAssigneeMention(text string) string {
+	tokens := assistantNameTokens(text)
+	lastName, lastEnd := "", -1
+	for start := range tokens {
+		for width := 1; width <= 3 && start+width <= len(tokens); width++ {
+			if name := resolveTaskAssigneeMention(strings.Join(tokens[start:start+width], " ")); name != "" && name != usecase.DefaultTaskAssignee {
+				if end := start + width; end >= lastEnd {
+					lastName, lastEnd = name, end
+				}
+			}
+		}
+	}
+	return lastName
 }
 
 func isTaskGreeting(text string) bool {
@@ -2528,7 +2602,7 @@ func cleanTaskDescription(text, creator string) string {
 // fallbackTaskDetails only fills task fields from explicit user input or a
 // direct answer to the assistant's current question. AI output is not evidence
 // that the user supplied a required field.
-func fallbackTaskDetails(messages []groqapi.Message, selectedAssignee string) groqapi.TaskDetails {
+func fallbackTaskDetails(messages []groqapi.Message, selectedAssignee string, employees []domain.Employee) groqapi.TaskDetails {
 	var userText strings.Builder
 	createdBy, description := "", ""
 	askedSlot := ""
@@ -2597,7 +2671,10 @@ func fallbackTaskDetails(messages []groqapi.Message, selectedAssignee string) gr
 
 	assignee := resolveTaskAssigneeMention(selectedAssignee)
 	if assignee == "" {
-		assignee = fallbackTaskAssigneeFromText(userText.String())
+		assignee = fallbackAssigneeFromText(userText.String())
+	}
+	if assignee == "" {
+		assignee = fallbackTaskAssigneeAfterFirstPerson(userText.String(), employees)
 	}
 	if assignee == "" {
 		assignee = promptAssignee
@@ -2608,6 +2685,55 @@ func fallbackTaskDetails(messages []groqapi.Message, selectedAssignee string) gr
 		title = string([]rune(title)[:160])
 	}
 	return groqapi.TaskDetails{Title: title, Description: description, CreatedBy: createdBy, Assignee: assignee, Priority: "medium"}
+}
+
+func fallbackTaskAssigneeAfterFirstPerson(text string, employees []domain.Employee) string {
+	text = regexp.MustCompile(`(?i)\b(?:given\s*by|requested\s*by|task\s*creator)\s*[:=]?\s*[\pL.]+(?:\s+[\pL.]+){0,3}`).ReplaceAllString(text, " ")
+	firstPersonIndex := len(text) + 1
+	for _, employee := range employees {
+		name := strings.TrimSpace(employee.Name)
+		if name == "" {
+			continue
+		}
+		if index := strings.Index(strings.ToLower(text), strings.ToLower(name)); index >= 0 && index < firstPersonIndex {
+			firstPersonIndex = index
+		}
+	}
+
+	wordPattern := regexp.MustCompile(`(?i)[\pL\pN]+`)
+	wordSpans := wordPattern.FindAllStringIndex(text, -1)
+	tokens := make([]string, len(wordSpans))
+	for index, span := range wordSpans {
+		tokens[index] = text[span[0]:span[1]]
+	}
+	type assigneeMention struct {
+		name  string
+		start int
+		end   int
+	}
+	mentions := make([]assigneeMention, 0)
+	for start := range tokens {
+		for width := 1; width <= 3 && start+width <= len(tokens); width++ {
+			name := resolveTaskAssigneeMention(strings.Join(tokens[start:start+width], " "))
+			if name == "" || name == usecase.DefaultTaskAssignee {
+				continue
+			}
+			span := assigneeMention{name: name, start: wordSpans[start][0], end: wordSpans[start+width-1][1]}
+			mentions = append(mentions, span)
+			if span.start < firstPersonIndex {
+				firstPersonIndex = span.start
+			}
+		}
+	}
+	assignee := ""
+	lastMentionEnd := -1
+	for _, mention := range mentions {
+		if mention.start > firstPersonIndex && mention.end >= lastMentionEnd {
+			assignee = mention.name
+			lastMentionEnd = mention.end
+		}
+	}
+	return assignee
 }
 
 func relevantAssistantEmployees(messages []groqapi.Message, employees []domain.Employee, limit int) []domain.Employee {
@@ -2763,13 +2889,13 @@ func (h *Handler) assistantChat(c *gin.Context) {
 		}
 	}
 	fallback := fallbackTicketDetails(request.Messages, h.tickets.ListEmployees(), assistantAssignees)
-	if details.EmployeeName == "" {
+	if fallback.EmployeeName != "" {
 		details.EmployeeName = fallback.EmployeeName
 	}
 	if details.Problem == "" {
 		details.Problem = fallback.Problem
 	}
-	if details.Assignee == "" {
+	if fallback.Assignee != "" {
 		details.Assignee = fallback.Assignee
 	}
 	details.EmployeeName = strings.TrimSpace(details.EmployeeName)
@@ -2790,8 +2916,26 @@ func (h *Handler) assistantChat(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "selected assignee is invalid; choose an IT Team member"})
 			return
 		}
-	} else if details.Assignee != "" {
-		details.Assignee = resolveAssistantAssignee(details.Assignee)
+	} else {
+		// Never let model inference assign the first person mentioned. Only an
+		// explicit assignment or a later IT Team name in the user's text can
+		// become the assignee.
+		assignee := fallback.Assignee
+		if assignee == "" {
+			var userText strings.Builder
+			for _, message := range request.Messages {
+				if message.Role == "user" && !strings.HasPrefix(strings.ToLower(message.Content), "employee selected by user:") {
+					userText.WriteByte(' ')
+					userText.WriteString(message.Content)
+				}
+			}
+			assignee = fallbackAssigneeAfterEmployee(userText.String(), details.EmployeeName)
+		}
+		if assignee != "" {
+			details.Assignee = resolveAssistantAssignee(assignee)
+		} else {
+			details.Assignee = ""
+		}
 	}
 	if details.Problem == "" {
 		reply := "সমস্যাটি কী হচ্ছে, একটু বিস্তারিত লিখুন।"
@@ -2899,7 +3043,7 @@ func (h *Handler) assistantTaskChat(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "conversation is too long or does not end with a user message"})
 		return
 	}
-	fallback := fallbackTaskDetails(request.Messages, request.SelectedAssignee)
+	fallback := fallbackTaskDetails(request.Messages, request.SelectedAssignee, h.tickets.ListEmployees())
 	if fallback.CreatedBy == "" {
 		fallback.CreatedBy = usecase.DefaultTaskCreator
 	}
@@ -2910,17 +3054,6 @@ func (h *Handler) assistantTaskChat(c *gin.Context) {
 	if len([]rune(fallback.Description)) > 2000 {
 		c.JSON(http.StatusOK, gin.H{"reply": "Please keep the task description under 2,000 characters."})
 		return
-	}
-	assignee := fallback.Assignee
-	if selected := strings.TrimSpace(request.SelectedAssignee); selected != "" {
-		assignee = resolveTaskAssigneeMention(selected)
-		if assignee == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "selected assignee is invalid; choose an IT Team member or IT Team"})
-			return
-		}
-	}
-	if assignee == "" {
-		assignee = usecase.DefaultTaskAssignee
 	}
 	var details groqapi.TaskDetails
 	if h.assistant.Enabled() {
@@ -2952,16 +3085,19 @@ func (h *Handler) assistantTaskChat(c *gin.Context) {
 	details.Title = fallback.Title
 	details.Description = fallback.Description
 	details.CreatedBy = currentCreatorName(c)
-	details.Assignee = assignee
-	if selected := strings.TrimSpace(request.SelectedAssignee); selected != "" {
-		details.Assignee = resolveTaskAssigneeMention(selected)
-		if details.Assignee == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "selected assignee is invalid; choose an IT Team member or IT Team"})
-			return
-		}
-	} else if details.Assignee != "" {
-		details.Assignee = resolveTaskAssigneeMention(details.Assignee)
+	selected := strings.TrimSpace(request.SelectedAssignee)
+	assignee := resolveTaskAssigneeMention(selected)
+	if selected != "" && assignee == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "selected assignee is invalid; choose an IT Team member or IT Team"})
+		return
 	}
+	if assignee == "" {
+		assignee = resolveTaskAssigneeMention(fallback.Assignee)
+	}
+	if assignee == "" {
+		assignee = usecase.DefaultTaskAssignee
+	}
+	details.Assignee = assignee
 	if len([]rune(details.CreatedBy)) > 256 {
 		c.JSON(http.StatusOK, gin.H{"reply": "আপনার account display name ২৫৬ অক্ষরের বেশি; admin panel থেকে এটি ছোট করুন।"})
 		return
@@ -3201,6 +3337,7 @@ func (h *Handler) createTicket(c *gin.Context) {
 		return
 	}
 	h.recordWorkActivity(c, "ticket", ticket.ID, "created", "Ticket created for "+ticket.EmployeeName)
+	h.notifyTicketEvent(c.Request.Context(), ticket, "created", ticket.EmployeeName+": "+ticket.Problem+" · Assigned to: "+ticket.AssignedTo)
 	c.JSON(http.StatusCreated, toView(ticket, emailQueued))
 }
 

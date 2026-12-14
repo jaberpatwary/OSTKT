@@ -195,7 +195,7 @@ func (r *TicketRepository) List(ctx context.Context, filter domain.TicketFilter)
 	}
 	if filter.Query != "" {
 		like := "%" + strings.ToLower(filter.Query) + "%"
-		query = query.Where("(LOWER(ticket_number) LIKE ? OR LOWER(employee_name) LIKE ? OR LOWER(employee_id) LIKE ? OR LOWER(department) LIKE ? OR LOWER(problem) LIKE ? OR LOWER(asset_tag) LIKE ? OR LOWER(priority) LIKE ?)", like, like, like, like, like, like, like)
+		query = query.Where("(LOWER(ticket_number) LIKE ? OR LOWER(employee_name) LIKE ? OR LOWER(employee_id) LIKE ? OR LOWER(department) LIKE ? OR LOWER(problem) LIKE ? OR LOWER(asset_tag) LIKE ? OR LOWER(priority) LIKE ? OR LOWER(assigned_to) LIKE ? OR LOWER(created_by) LIKE ?)", like, like, like, like, like, like, like, like, like)
 	}
 	var total int64
 	if err := query.Count(&total).Error; err != nil {

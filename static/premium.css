@@ -159,6 +159,8 @@ html.dark #dashboardSection > .grid.grid-cols-2 article p:nth-child(2) { color: 
 
 /* Combined ticket/task queue cards stay tinted in both themes. */
 #dashboardSection .combined-pending-ticket {
+  align-self: start;
+  height: fit-content !important;
   border-color: #f2d59a !important;
   background: linear-gradient(135deg, #fff7e6, #ffefcc) !important;
 }
@@ -717,4 +719,59 @@ html.dark .task-entry-section > .task-form-card { background:transparent; }
     width: 100vw !important;
     border-radius: 0 !important;
   }
+}
+
+/* Inline assistant name chips, shown below the prompt instead of a dropdown. */
+#assistantEmployeeOptions.assistant-suggestion-row:not(.hidden),
+#assistantAssigneeOptions.assistant-suggestion-row:not(.hidden) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  max-height: none !important;
+  margin-top: 6px;
+  padding: 2px 0;
+  overflow: visible;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+#assistantEmployeeOptions.assistant-suggestion-row > .assistant-suggestion-chip,
+#assistantAssigneeOptions.assistant-suggestion-row > .assistant-suggestion-chip {
+  width: auto;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 7px 11px;
+  border: 1px solid var(--premium-line) !important;
+  border-radius: 999px !important;
+  background: var(--premium-surface) !important;
+  color: var(--premium-ink) !important;
+  box-shadow: 0 2px 8px rgba(25, 39, 70, .06);
+  text-align: left;
+  font-size: 11px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+#assistantEmployeeOptions.assistant-suggestion-row > .assistant-suggestion-chip:hover,
+#assistantAssigneeOptions.assistant-suggestion-row > .assistant-suggestion-chip:hover,
+#assistantEmployeeOptions.assistant-suggestion-row > .assistant-suggestion-chip[aria-selected="true"],
+#assistantAssigneeOptions.assistant-suggestion-row > .assistant-suggestion-chip[aria-selected="true"] {
+  border-color: #7c83f6 !important;
+  background: #f1f2ff !important;
+  color: #393c92 !important;
+}
+html.dark #assistantEmployeeOptions.assistant-suggestion-row > .assistant-suggestion-chip,
+html.dark #assistantAssigneeOptions.assistant-suggestion-row > .assistant-suggestion-chip {
+  border-color: #435171 !important;
+  background: #172239 !important;
+  color: #e2e8f0 !important;
+}
+html.dark #assistantEmployeeOptions.assistant-suggestion-row > .assistant-suggestion-chip:hover,
+html.dark #assistantAssigneeOptions.assistant-suggestion-row > .assistant-suggestion-chip:hover,
+html.dark #assistantEmployeeOptions.assistant-suggestion-row > .assistant-suggestion-chip[aria-selected="true"],
+html.dark #assistantAssigneeOptions.assistant-suggestion-row > .assistant-suggestion-chip[aria-selected="true"] {
+  border-color: #7778f3 !important;
+  background: #292c56 !important;
+  color: #fff !important;
 }

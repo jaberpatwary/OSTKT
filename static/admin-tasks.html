@@ -95,6 +95,7 @@
       return new Date(Date.UTC(year, month - 1, date + amount)).toISOString().slice(0, 10);
     }
     function taskDateBounds() {
+      if (!taskDayFilter.value && $('taskSearch').value.trim()) return {};
       const day = taskDayFilter.value || todayInDhaka();
       const start = new Date(`${day}T00:00:00+06:00`);
       const until = new Date(start.getTime() + 24 * 60 * 60 * 1000);
@@ -158,14 +159,16 @@
       const query = $('taskSearch').value.trim().toLocaleLowerCase();
       const status = $('taskStatusFilter').value;
       const visible = tasks.filter((task) => {
-        const haystack = [task.title, task.description, task.created_by, task.assigned_to, 'tsk-' + task.id].filter(Boolean).join(' ').toLocaleLowerCase();
+        const taskID = String(task.id);
+        const taskNumber = 'tsk-' + taskID.padStart(6, '0');
+        const haystack = [task.title, task.description, task.created_by, task.assigned_to, taskID, 'tsk-' + taskID, taskNumber].filter(Boolean).join(' ').toLocaleLowerCase();
         return (!query || haystack.includes(query)) && (!status || task.status === status);
       });
       const first = taskTotal === 0 ? 0 : taskPage * taskPageSize + 1;
       const last = Math.min(taskPage * taskPageSize + visible.length, taskTotal);
       $('taskSummary').textContent = `${number(first)}–${number(last)} / ${number(taskTotal)} tasks`;
       $('taskPageSummary').textContent = `Page ${number(taskPage + 1)} of ${number(Math.max(1, Math.ceil(taskTotal / taskPageSize)))}`;
-      $('taskSummary').textContent += ` · Created ${taskDayFilter.value || todayInDhaka()}`;
+      $('taskSummary').textContent += taskDayFilter.value ? ` · Created ${taskDayFilter.value}` : ' · All dates';
       $('taskPrevPage').disabled = taskPage === 0;
       $('taskNextPage').disabled = (taskPage + 1) * taskPageSize >= taskTotal;
       $('taskRows').replaceChildren(...visible.map((task) => {
@@ -291,8 +294,9 @@
     $('taskExportCSV').addEventListener('click', exportTasksCSV);
     const initialParams = new URLSearchParams(location.search);
     const requestedDay = initialParams.get('day');
-    taskDayFilter.value = requestedDay && /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && requestedDay <= todayInDhaka() ? requestedDay : todayInDhaka();
-    if (initialParams.get('q')) $('taskSearch').value = initialParams.get('q');
+    const requestedQuery = initialParams.get('q');
+    taskDayFilter.value = requestedDay && /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && requestedDay <= todayInDhaka() ? requestedDay : requestedQuery ? '' : todayInDhaka();
+    if (requestedQuery) $('taskSearch').value = requestedQuery;
     syncTaskDateControls();
     loadTasks();
 
@@ -327,8 +331,8 @@
     }
   })();
   </script>
-  <script src="/theme.js?v=20261204-premium1"></script>
-  <script src="/notifications.js?v=task-events-v1"></script>
+  <script src="/theme.js?v=20261215-page-refresh1"></script>
+  <script src="/notifications.js?v=20261215-sticky-work-alerts2"></script>
   <script src="/work-activity.js?v=activity-step3"></script>
   <script src="/admin-enhancements.js?v=20261129-workspace-v1"></script>
 </body>

@@ -86,7 +86,7 @@ func (s *EmployeeStore) snapshot() []Employee {
 // Search — নাম (বা Employee ID) দিয়ে partial + case-insensitive খোঁজ।
 // যাদের নাম কোয়েরি দিয়ে শুরু, তারা আগে আসে।
 func (s *EmployeeStore) Search(query string, limit int) []Employee {
-	q := normalize(query)
+	q := normalizeEmployeeSearchQuery(query)
 	result := []Employee{}
 	if q == "" {
 		return result
@@ -113,6 +113,20 @@ func (s *EmployeeStore) Search(query string, limit int) []Employee {
 		result = result[:limit]
 	}
 	return result
+}
+
+// normalizeEmployeeSearchQuery folds common phonetic spellings of Fokhrul
+// into the directory spelling so queries like "fukrul" and "fukrun Hasan"
+// find the same employee record.
+func normalizeEmployeeSearchQuery(query string) string {
+	parts := strings.Fields(normalize(query))
+	for i, part := range parts {
+		switch part {
+		case "fukrul", "fukrun", "fakhrul":
+			parts[i] = "fokhrul"
+		}
+	}
+	return strings.Join(parts, " ")
 }
 
 func (s *EmployeeStore) All() []Employee {

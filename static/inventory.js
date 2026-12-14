@@ -803,7 +803,7 @@
     title.textContent = label;
     const count = document.createElement('span');
     count.className = 'inventory-category-count';
-    count.textContent = number(total);
+    count.textContent = `${number(total)} total`;
     top.append(icon, title, count);
 
     const balance = document.createElement('span');
@@ -859,7 +859,8 @@
       const rows = overview.items.filter((item) => item.category === category);
       const total = rows.reduce((sum, item) => sum + item.total_quantity, 0);
       const available = rows.reduce((sum, item) => sum + item.available_quantity, 0);
-      breakdown.append(createInventoryCategoryCard({ category, label, available, total, detail: `${number(rows.length)} stock records` }));
+      const recordLabel = rows.length === 1 ? 'stock record' : 'stock records';
+      breakdown.append(createInventoryCategoryCard({ category, label, available, total, detail: `${number(rows.length)} ${recordLabel}` }));
       });
       [['laptop', 'Laptops'], ['pc', 'Desktop PCs']].forEach(([category, label]) => {
         const devices = overview.items.filter((item) => item.category === category);
@@ -960,6 +961,9 @@
     showInventoryView('admin');
     const panel = $('inventoryAdminPanel');
     panel.open = true;
+    document.querySelectorAll('#inventoryAdminPanel form[data-managers]').forEach((form) => {
+      form.classList.toggle('hidden', form.id !== formId);
+    });
     if (formId === 'inventoryItemForm') {
       const form = $('inventoryItemForm');
       form.reset();
@@ -1606,6 +1610,10 @@
   $('inventoryAdminLaptopAction')?.addEventListener('click', () => revealAdminForm('inventoryItemForm', '', 'laptop'));
   $('inventoryAdminPCAction')?.addEventListener('click', () => revealAdminForm('inventoryItemForm', '', 'pc'));
   $('inventoryAdminRestockAction')?.addEventListener('click', () => revealAdminForm('inventoryStockForm'));
+  $('inventoryAdminRegisterPageAction')?.addEventListener('click', () => revealAdminForm('inventoryItemForm'));
+  $('inventoryAdminLaptopPageAction')?.addEventListener('click', () => revealAdminForm('inventoryItemForm', '', 'laptop'));
+  $('inventoryAdminPCPageAction')?.addEventListener('click', () => revealAdminForm('inventoryItemForm', '', 'pc'));
+  $('inventoryAdminRestockPageAction')?.addEventListener('click', () => revealAdminForm('inventoryStockForm'));
   if (location.pathname.replace(/\/+$/, '') === '/admin/inventory') $('inventoryAdminPanel').open = true;
   $('inventoryCategoryFilter').addEventListener('change', loadInventory);
   $('inventorySearch').addEventListener('input', () => {

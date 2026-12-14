@@ -212,7 +212,7 @@ func (s *NotificationService) NotifyTaskEvent(ctx context.Context, task domain.T
 		Severity: "info",
 		Title:    fmt.Sprintf("Task %s · TSK-%06d", label, task.ID),
 		Message:  detail,
-		Link:     "/?view=tasks",
+		Link:     fmt.Sprintf("/admin/tasks?q=TSK-%06d", task.ID),
 	}
 	return s.repository.CreateForUsers(ctx, recipients, input)
 }
@@ -349,13 +349,31 @@ func notificationRecipients(users []domain.User, assignee string) []uint {
 	if assignee == "" {
 		return nil
 	}
-	userIDs := make([]uint, 0, 1)
+	var usernameMatches, displayNameMatches []uint
 	for _, user := range users {
-		if user.Active && (assignee == normalizeAssignedUser(user.DisplayName) || assignee == normalizeAssignedUser(user.Username)) {
-			userIDs = append(userIDs, user.ID)
+		if !user.Active {
+			continue
+		}
+		if assignee == normalizeAssignedUser(user.Username) {
+			usernameMatches = append(usernameMatches, user.ID)
+		}
+		if assignee == normalizeAssignedUser(user.DisplayName) {
+			displayNameMatches = append(displayNameMatches, user.ID)
 		}
 	}
-	return userIDs
+	// Prefer a unique username match. Otherwise send by display name only when
+	// it identifies exactly one active account. If names are ambiguous, do not
+	// leak the notification to multiple people.
+	if len(usernameMatches) == 1 {
+		return usernameMatches
+	}
+	if len(usernameMatches) > 1 {
+		return nil
+	}
+	if len(displayNameMatches) == 1 {
+		return displayNameMatches
+	}
+	return nil
 }
 
 func taskNotificationRecipients(users []domain.User, task domain.Task) []uint {
@@ -385,10 +403,6 @@ func (s *NotificationService) MarkRead(ctx context.Context, userID, notification
 
 func (s *NotificationService) MarkAllRead(ctx context.Context, userID uint) error {
 	return s.repository.MarkAllRead(ctx, userID)
-}
-
-func (s *NotificationService) ReopenAssignedWork(ctx context.Context, userID uint) error {
-	return s.repository.ReopenAssignedWork(ctx, userID)
 }
 
 func (s *NotificationService) ConfirmLaptopIssueReceipt(ctx context.Context, userID, issueID uint, receiverName, note string) (bool, error) {

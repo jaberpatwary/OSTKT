@@ -30,7 +30,7 @@
       <div id="auditList" class="mt-4 grid gap-2"></div>
     </section>
   </main>
-  <script src="/theme.js?v=20261204-premium1"></script>
+  <script src="/theme.js?v=20261215-page-refresh1"></script>
   <script>
   (() => {
     const $ = (id) => document.getElementById(id);
@@ -38,7 +38,7 @@
     async function loadAudit() {
       $('auditError').classList.add('hidden'); $('auditSummary').textContent = 'Loading recent activity…';
       try {
-        const response = await fetch(`/api/admin/audit?limit=${encodeURIComponent($('limit').value)}`);
+        const response = await fetch(`/api/admin/audit?limit=${encodeURIComponent($('limit').value)}`, { cache: 'no-store' });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
         const events = data.events || [];
@@ -54,6 +54,6 @@
     $('refreshAudit').addEventListener('click', loadAudit); $('limit').addEventListener('change', loadAudit); loadAudit();
   })();
   </script>
-  <script src="/notifications.js?v=task-events-v1"></script>
+  <script src="/notifications.js?v=20261215-sticky-work-alerts2"></script>
 </body>
 </html>

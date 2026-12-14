@@ -40,14 +40,14 @@
       </section>
     </section>
   </main>
-  <script src="/theme.js?v=20261204-premium1"></script>
+  <script src="/theme.js?v=20261215-page-refresh1"></script>
   <script>
   (() => {
     const $ = (id) => document.getElementById(id);
     const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     const showError = (message) => { $('pageError').textContent = message; $('pageError').classList.remove('hidden'); };
     const request = async (url, options = {}) => {
-      const response = await fetch(url, { ...options, headers: { 'Content-Type':'application/json', ...(options.headers || {}) } });
+      const response = await fetch(url, { cache: 'no-store', ...options, headers: { 'Content-Type':'application/json', ...(options.headers || {}) } });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
       return data;
@@ -97,6 +97,6 @@
     loadUsers();
   })();
   </script>
-  <script src="/notifications.js?v=task-events-v1"></script>
+  <script src="/notifications.js?v=20261215-sticky-work-alerts2"></script>
 </body>
 </html>

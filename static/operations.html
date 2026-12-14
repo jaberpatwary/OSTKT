@@ -25,7 +25,7 @@
     html.dark .field { background: #111827; color: #e2e8f0; border-color: #475569; }
     .field:focus { outline: 3px solid rgb(20 184 166 / .18); border-color: #14b8a6; }
   </style>
-  <link rel="stylesheet" href="/premium-palette.css?v=20261204-signature2" />
+  <link rel="stylesheet" href="/premium-palette.css?v=20261204-inventory-admin-fix1" />
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-800">
   <main class="workspace-shell mx-auto min-h-screen max-w-screen-2xl px-4 py-6 sm:px-6 lg:px-8">
@@ -154,6 +154,12 @@
         <div id="inventory-view-admin" data-inventory-view="admin" class="hidden">
         <details id="inventoryAdminPanel" data-managers class="record-card mt-5 hidden overflow-hidden">
           <summary id="inventoryAdminPanelSummary" class="inventory-admin-summary cursor-pointer border-b border-slate-200 p-4 text-base font-extrabold text-slate-900">Inventory tools <span class="text-xs font-medium text-slate-500">AI/photo entry, item registration, and stock updates</span></summary>
+          <div class="inventory-admin-page-actions" role="group" aria-label="Inventory administration actions">
+            <button type="button" id="inventoryAdminRegisterPageAction">Register item</button>
+            <button type="button" id="inventoryAdminLaptopPageAction">Register laptop</button>
+            <button type="button" id="inventoryAdminPCPageAction">Register PC</button>
+            <button type="button" id="inventoryAdminRestockPageAction" data-tone="secondary">Receive stock</button>
+          </div>
         <section class="inventory-assistant-card" aria-labelledby="inventoryAssistantTitle">
           <header class="inventory-assistant-heading"><span class="inventory-assistant-mark" aria-hidden="true">✦</span><div><h2 id="inventoryAssistantTitle">Inventory entry assistant</h2><p>Type a stock update or attach a photo. Clear text entries work without an AI API.</p></div><span class="inventory-assistant-status">TEXT READY · PHOTO VISION</span></header>
           <div id="inventoryAssistantMessages" class="inventory-assistant-messages" aria-live="polite"><p class="inventory-assistant-bubble inventory-assistant-bot">Try “10 Logitech keyboards received” or “add 3 monitors to stock”. Laptops and PCs need one visible asset tag each.</p></div>
@@ -391,7 +397,7 @@
     </section>
     <p id="operationsFootnote" class="mt-4 text-center text-xs text-slate-500">Changes are recorded in the shared operations database and use the same sign-in, CSRF, role, and audit controls as ticket administration.</p>
   </main>
-  <script src="/theme.js?v=20261204-premium1"></script>
+  <script src="/theme.js?v=20261215-page-refresh1"></script>
   <script>
   (() => {
     'use strict';
@@ -424,7 +430,7 @@
     };
     const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     const api = async (path, options = {}) => {
-      const response = await fetch(path, { ...options, headers: { ...(options.body ? {'Content-Type':'application/json'} : {}), ...(options.headers || {}) } });
+      const response = await fetch(path, { cache: 'no-store', ...options, headers: { ...(options.body ? {'Content-Type':'application/json'} : {}), ...(options.headers || {}) } });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Request failed');
       return data;
@@ -508,8 +514,8 @@
     }).catch(() => { canManage=false; refresh(); });
   })();
   </script>
-  <script src="/inventory.js?v=20261204-inventory-typed-history5"></script>
-  <script src="/notifications.js?v=20261204-laptop-acceptance6"></script>
+  <script src="/inventory.js?v=20261205-category-total-label"></script>
+  <script src="/notifications.js?v=20261215-sticky-work-alerts2"></script>
   <style>
     body.inventory-standalone #operationsTabs,
     body.inventory-standalone #operationsFootnote,

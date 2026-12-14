@@ -81,7 +81,9 @@ func (r *NotificationRepository) ListForUser(ctx context.Context, userID uint, u
 	query = onlyAssignedWorkNotifications(query, userID)
 	query = latestNotificationPerWorkItem(query)
 	if unreadOnly {
-		query = query.Where("read_at IS NULL")
+		// Ticket and task alerts represent unfinished work: opening or marking
+		// them read must not remove them before the underlying item is done.
+		query = query.Where("read_at IS NULL OR event_key LIKE 'ticket:%' OR event_key LIKE 'task:%'")
 	}
 	records := make([]notificationRecord, 0)
 	if err := query.Order("created_at DESC, id DESC").Limit(limit).Find(&records).Error; err != nil {
@@ -89,14 +91,37 @@ func (r *NotificationRepository) ListForUser(ctx context.Context, userID uint, u
 	}
 	notifications := make([]domain.Notification, 0, len(records))
 	for _, record := range records {
-		notifications = append(notifications, record.toDomain())
+		notification := record.toDomain()
+		if strings.HasPrefix(record.EventKey, "task:") {
+			parts := strings.SplitN(record.EventKey, ":", 3)
+			if len(parts) > 1 {
+				if taskID, err := strconv.ParseUint(parts[1], 10, 64); err == nil && taskID > 0 {
+					idText := strconv.FormatUint(taskID, 10)
+					if len(idText) < 6 {
+						idText = strings.Repeat("0", 6-len(idText)) + idText
+					}
+					notification.Link = "/admin/tasks?q=TSK-" + idText
+				}
+			}
+		} else if strings.HasPrefix(record.EventKey, "ticket:") {
+			parts := strings.SplitN(record.EventKey, ":", 3)
+			if len(parts) > 1 {
+				if ticketID, err := strconv.ParseUint(parts[1], 10, 64); err == nil && ticketID > 0 {
+					var ticket ticketRecord
+					if err := r.db.WithContext(ctx).Select("ticket_number").First(&ticket, ticketID).Error; err == nil && ticket.TicketNumber != "" {
+						notification.Link = "/admin?q=" + ticket.TicketNumber
+					}
+				}
+			}
+		}
+		notifications = append(notifications, notification)
 	}
 	return notifications, nil
 }
 
 func (r *NotificationRepository) CountUnread(ctx context.Context, userID uint) (int64, error) {
 	var count int64
-	query := r.db.WithContext(ctx).Model(&notificationRecord{}).Where("user_id = ? AND read_at IS NULL", userID)
+	query := r.db.WithContext(ctx).Model(&notificationRecord{}).Where("user_id = ? AND (read_at IS NULL OR event_key LIKE 'ticket:%' OR event_key LIKE 'task:%')", userID)
 	query = onlyAssignedWorkNotifications(query, userID)
 	err := latestNotificationPerWorkItem(query).Count(&count).Error
 	return count, err
@@ -169,25 +194,17 @@ func latestNotificationPerWorkItem(query *gorm.DB) *gorm.DB {
 	)`)
 }
 
-func (r *NotificationRepository) ReopenAssignedWork(ctx context.Context, userID uint) error {
-	query := r.db.WithContext(ctx).Model(&notificationRecord{}).Where("user_id = ?", userID)
-	query = onlyAssignedWorkNotifications(query, userID)
-	query = latestNotificationPerWorkItem(query)
-	query = query.Where("(notifications.event_key LIKE 'ticket:%' OR notifications.event_key LIKE 'task:%')")
-	return query.UpdateColumn("read_at", gorm.Expr("NULL")).Error
-}
-
 func (r *NotificationRepository) MarkRead(ctx context.Context, userID, notificationID uint) (bool, error) {
 	readAt := time.Now().UTC()
 	result := r.db.WithContext(ctx).Model(&notificationRecord{}).
-		Where("id = ? AND user_id = ? AND read_at IS NULL AND kind <> ?", notificationID, userID, "inventory_laptop_receipt").
+		Where("id = ? AND user_id = ? AND read_at IS NULL AND kind <> ? AND event_key NOT LIKE 'ticket:%' AND event_key NOT LIKE 'task:%'", notificationID, userID, "inventory_laptop_receipt").
 		Update("read_at", readAt)
 	return result.RowsAffected > 0, result.Error
 }
 
 func (r *NotificationRepository) MarkAllRead(ctx context.Context, userID uint) error {
 	return r.db.WithContext(ctx).Model(&notificationRecord{}).
-		Where("user_id = ? AND read_at IS NULL AND kind <> ?", userID, "inventory_laptop_receipt").
+		Where("user_id = ? AND read_at IS NULL AND kind <> ? AND event_key NOT LIKE 'ticket:%' AND event_key NOT LIKE 'task:%'", userID, "inventory_laptop_receipt").
 		Update("read_at", time.Now().UTC()).Error
 }
 

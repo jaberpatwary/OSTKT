@@ -143,6 +143,36 @@ body > main > header[class*="bg-gradient"] :is(button, a),
   background-color: rgb(255 255 255 / .10) !important;
 }
 
+.inventory-admin-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  padding: 1rem;
+  border-bottom: 1px solid var(--premium-line);
+  background: color-mix(in srgb, var(--workspace-accent-soft) 56%, var(--premium-surface));
+}
+.inventory-admin-page-actions button {
+  min-height: 2.6rem;
+  border: 1px solid var(--workspace-accent);
+  border-radius: .8rem;
+  padding: .6rem .9rem;
+  background: linear-gradient(110deg, var(--workspace-accent), var(--workspace-accent-strong));
+  color: #fffdf4;
+  font-size: .82rem;
+  font-weight: 750;
+  transition: filter .18s ease, transform .18s ease;
+}
+.inventory-admin-page-actions button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.inventory-admin-page-actions button:focus-visible { outline: 3px solid var(--ui-focus); outline-offset: 2px; }
+.inventory-admin-page-actions button[data-tone="secondary"] {
+  border-color: var(--premium-line);
+  background: var(--premium-surface);
+  color: var(--premium-ink);
+}
+@media (max-width: 480px) {
+  .inventory-admin-page-actions button { flex: 1 1 9rem; }
+}
+
 body :is(#dashboardSection, #ticketSection, #operationsModuleShell, .surface, .record-card, .task-admin-card, .task-analytics-card, .dashboard-analytics-disclosure, .task-form-card) {
   border-color: var(--premium-line) !important;
 }

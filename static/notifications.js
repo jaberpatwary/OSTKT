@@ -58,7 +58,7 @@
   const markAll = document.getElementById('deskMarkAllRead');
 
   async function request(url, options) {
-    const response = await fetch(url, options);
+    const response = await fetch(url, { cache: 'no-store', ...(options || {}) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
     return data;
@@ -67,8 +67,9 @@
   function render(items, unreadCount) {
     badge.hidden = unreadCount < 1;
     badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
-    summary.textContent = unreadCount ? `${unreadCount} unread alert${unreadCount === 1 ? '' : 's'}` : 'You are all caught up';
-    markAll.hidden = unreadCount < 1 || !items.some((item) => item.kind !== 'inventory_laptop_receipt');
+    summary.textContent = unreadCount ? `${unreadCount} open alert${unreadCount === 1 ? '' : 's'}` : 'You are all caught up';
+    const isWorkAlert = (item) => String(item.kind || '').startsWith('task_') || String(item.kind || '').startsWith('ticket_');
+    markAll.hidden = unreadCount < 1 || !items.some((item) => item.kind !== 'inventory_laptop_receipt' && !isWorkAlert(item));
     if (!items.length) {
       list.innerHTML = '<div class="desk-notice-empty">No work alerts right now.</div>';
       return;
@@ -80,13 +81,14 @@
       const severity = item.severity === 'urgent' ? ' · OVERDUE' : '';
       const kind = String(item.kind || '');
       const needsReceipt = kind === 'inventory_laptop_receipt';
+      const staysUntilDone = kind.startsWith('task_') || kind.startsWith('ticket_');
       const category = needsReceipt ? 'laptop' : kind.startsWith('task_') ? 'task' : 'ticket';
-      return `<article class="desk-notice-row ${item.read_at ? '' : 'unread'}">
-        <a href="${escapeHTML(safeHref)}" class="desk-notice-link" ${needsReceipt ? '' : `data-notification-id="${Number(item.id)}" data-notification-link="${escapeHTML(safeHref)}"`}>
+      return `<article class="desk-notice-row ${item.read_at && !staysUntilDone ? '' : 'unread'}">
+        <a href="${escapeHTML(safeHref)}" class="desk-notice-link" ${needsReceipt || staysUntilDone ? '' : `data-notification-id="${Number(item.id)}" data-notification-link="${escapeHTML(safeHref)}"`}>
           <span class="desk-notice-kind ${category}">${category.toUpperCase()}</span>
           <div class="desk-notice-title">${escapeHTML(item.title)}${severity}</div>
           <div class="desk-notice-message">${escapeHTML(item.message)}</div>
-          <div class="desk-notice-meta"><span>${escapeHTML(timestamp)}</span><span>${needsReceipt ? 'Needs confirmation' : item.read_at ? 'Read' : 'Open'}</span></div>
+          <div class="desk-notice-meta"><span>${escapeHTML(timestamp)}</span><span>${needsReceipt ? 'Needs confirmation' : staysUntilDone ? 'Open · stays until done' : item.read_at ? 'Read' : 'Open'}</span></div>
         </a>
         ${needsReceipt ? `<a class="desk-receipt-confirm" href="${escapeHTML(safeHref)}">Review and confirm receipt</a>` : ''}
       </article>`;

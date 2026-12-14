@@ -132,9 +132,9 @@
             <div class="task-form-actions"><button id="taskSubmitButton" type="submit" class="task-primary-button">Create task</button><button id="taskCancelEditButton" type="button" class="premium-secondary-button hidden">Cancel edit</button></div>
           </form>
           <section class="task-list-card" aria-labelledby="taskListTitle">
-            <div class="task-list-header"><div><p class="task-eyebrow">WORK QUEUE</p><h2 id="taskListTitle">Pending tasks</h2><p id="taskListSummary" aria-live="polite">Loading pending tasks…</p></div><div class="task-filters"><label class="sr-only" for="taskSearchInput">Search pending tasks</label><input id="taskSearchInput" type="search" placeholder="Search details, given by, owner, or ID…" /><button id="taskClearSearchButton" type="button" class="hidden shrink-0 text-xs font-bold text-violet-700 hover:underline">Clear</button></div></div>
+            <div class="task-list-header"><div><p class="task-eyebrow">WORK QUEUE</p><h2 id="taskListTitle">Open tasks</h2><p id="taskListSummary" aria-live="polite">Loading open tasks…</p></div><div class="task-filters"><label class="sr-only" for="taskSearchInput">Search open tasks</label><input id="taskSearchInput" type="search" placeholder="Search details, given by, owner, or ID…" /><button id="taskClearSearchButton" type="button" class="hidden shrink-0 text-xs font-bold text-violet-700 hover:underline">Clear</button></div></div>
             <div id="taskList" class="task-list" aria-live="polite"></div>
-            <div id="taskEmptyState" class="task-empty-state hidden"><span>✓</span><h3>No pending tasks found</h3><p>New pending tasks will appear here.</p></div>
+            <div id="taskEmptyState" class="task-empty-state hidden"><span>✓</span><h3>No open tasks found</h3><p>New open tasks will appear here.</p></div>
             <p id="taskLoadError" class="task-form-error hidden" role="alert"></p>
           </section>
         </div>
@@ -316,6 +316,7 @@
           <div class="flex flex-wrap items-center gap-2">
             <button id="themeToggle" type="button" data-theme-toggle class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50" aria-pressed="false">🌙 Dark mode</button>
             <span id="dashboardUpdated" class="dashboard-update-pill" role="status" aria-live="polite">লোড হচ্ছে…</span>
+            <button id="ticketAssistantOpenButton" type="button" class="task-ai-shortcut">✦ Chat or speak a ticket</button>
             <button id="dashboardRefresh" type="button" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-60">↻ Refresh</button>
             <a href="/admin" class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-700">Manage tickets ↗</a>
           </div>
@@ -356,6 +357,11 @@
             <div class="flex flex-wrap items-center justify-between gap-2"><div><p class="text-xs font-bold uppercase tracking-wider text-violet-700">Pending tasks</p><p class="text-sm text-slate-500">Open team work, together with ticket status</p></div><strong id="combinedPendingTaskCount" class="rounded-full bg-violet-100 px-3 py-1 text-lg text-violet-800">—</strong></div>
             <div id="combinedPendingTaskList" class="mt-3 grid gap-2"></div>
             <p id="combinedPendingTaskEmpty" class="hidden py-3 text-sm text-slate-400">No pending tasks.</p>
+          </article>
+          <article class="rounded-2xl border border-cyan-200 bg-white p-5 shadow-sm xl:col-span-3">
+            <div class="flex flex-wrap items-center justify-between gap-2"><div><p class="text-xs font-bold uppercase tracking-wider text-cyan-700">Assigned to me</p><p id="myAssignedWorkCaption" class="text-sm text-slate-500">Tickets and tasks assigned to your signed-in account</p></div><strong id="myAssignedWorkCount" class="rounded-full bg-cyan-50 px-3 py-1 text-lg text-cyan-800">0</strong></div>
+            <div id="myAssignedWorkList" class="mt-3 grid gap-2 md:grid-cols-2"></div>
+            <p id="myAssignedWorkEmpty" class="py-3 text-sm text-slate-400">No open tickets or tasks assigned to you.</p>
           </article>
         </section>
 
@@ -545,8 +551,8 @@
           </div>
           </details>
           <div id="assistantVoiceNote" class="mt-1 text-center text-[10px] text-slate-400">Checking voice input options…</div>
-          <div id="assistantEmployeeOptions" class="mt-2 hidden max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg" role="listbox" aria-label="Employee suggestions"></div>
-          <div id="assistantAssigneeOptions" class="mt-2 hidden max-h-48 overflow-y-auto rounded-xl border border-violet-200 bg-white p-1 shadow-lg" role="listbox" aria-label="IT assignee suggestions"></div>
+          <div id="assistantEmployeeOptions" class="assistant-suggestion-row hidden" role="listbox" aria-label="Employee name suggestions"></div>
+          <div id="assistantAssigneeOptions" class="assistant-suggestion-row hidden" role="listbox" aria-label="Assignee name suggestions"></div>
           <div id="assistantSelectedPerson" class="mt-2 hidden items-center justify-between gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2 text-xs text-cyan-900">
             <span id="assistantSelectedPersonLabel" class="min-w-0 truncate font-semibold"></span>
             <button id="assistantClearPerson" type="button" class="shrink-0 rounded-lg px-2 py-1 font-semibold text-cyan-700 hover:bg-cyan-100">Remove</button>
@@ -614,6 +620,7 @@
       workspaceLayout: $('workspaceLayout'), taskWorkspace: $('taskWorkspace'), inventoryWorkspace: $('inventoryWorkspace'), taskForm: $('taskForm'),
       taskDescriptionInput: $('taskDescriptionInput'), taskCreatedByInput: $('taskCreatedByInput'), taskAssigneeInput: $('taskAssigneeInput'), taskSubmitButton: $('taskSubmitButton'),
       taskAssistantDock: $('taskAssistantDock'), assistantDemo: $('assistantDemo'), assistantPanel: $('assistantPanel'), assistantTitle: $('ticketAssistantTitle'),
+      ticketAssistantOpenButton: $('ticketAssistantOpenButton'),
       assistantDemoFlow: $('assistantDemoFlow'), assistantDemoMessage: $('assistantDemoMessage'), assistantDemoUse: $('assistantDemoUse'),
       assistantSubtitle: $('ticketAssistantTitle').parentElement.querySelector('p'),
       taskFormTitle: $('taskFormTitle'), taskCancelEditButton: $('taskCancelEditButton'), taskFormError: $('taskFormError'),
@@ -626,6 +633,8 @@
       dashboardSection: $('dashboardSection'), ticketSection: $('ticketSection'),
       combinedPendingTicketCount: $('combinedPendingTicketCount'), combinedPendingTaskCount: $('combinedPendingTaskCount'),
       combinedPendingTaskList: $('combinedPendingTaskList'), combinedPendingTaskEmpty: $('combinedPendingTaskEmpty'),
+      myAssignedWorkCaption: $('myAssignedWorkCaption'), myAssignedWorkCount: $('myAssignedWorkCount'),
+      myAssignedWorkList: $('myAssignedWorkList'), myAssignedWorkEmpty: $('myAssignedWorkEmpty'),
       nameInput: $('nameInput'), clearBtn: $('clearBtn'), suggestions: $('suggestions'), hint: $('hint'),
       employeeCard: $('employeeCard'), cardName: $('cardName'), cardEmpId: $('cardEmpId'), cardDept: $('cardDept'),
       cardEmail: $('cardEmail'), cardPhone: $('cardPhone'),
@@ -723,6 +732,7 @@
     let dashboardTickets = [];
     let taskEntries = [];
     let signedInCreatorName = '';
+    let signedInUsername = '';
     let editingTaskId = null;
     let taskSearchTimer = null;
     let activeIssueFilter = '';
@@ -781,6 +791,7 @@
         const { ok, data } = await api('/api/auth/me');
         const user = ok && data.user ? data.user : null;
         signedInCreatorName = String(user?.display_name || user?.username || '').trim();
+        signedInUsername = String(user?.username || '').trim();
         if (!signedInCreatorName) throw new Error('Signed-in account name unavailable');
         setTaskCreatorValue(signedInCreatorName);
         el.taskCreatedByInput.disabled = true;
@@ -872,8 +883,16 @@
         button.className = 'rounded-xl border border-cyan-200 bg-white px-3 py-2 text-left text-xs shadow-sm hover:bg-cyan-50';
         button.textContent = `${match.name} · ${match.employee_id}${match.department ? ` · ${match.department}` : ''}`;
         button.addEventListener('click', () => {
-          setAssistantEmployee({ name: match.name, employee_id: match.employee_id });
-          sendAssistantMessage(`আমি ${match.name} (ID ${match.employee_id})-কে বেছে নিচ্ছি।`);
+          const employee = { name: match.name, employee_id: match.employee_id };
+          const span = assistantPromptNameCandidates(el.assistantInput.value)[0];
+          if (span) insertAssistantEmployeeName(employee, span);
+          else {
+            el.assistantInput.value = `${el.assistantInput.value.trim()} ${match.name}`.trim();
+            if (assistantTaskMode) clearAssistantEmployee(); else rememberAssistantEmployee(employee);
+          }
+          hide(group);
+          el.assistantInput.focus();
+          updateAssistantSuggestions();
         });
         group.append(button);
       });
@@ -893,6 +912,13 @@
     function clearAssistantEmployee() {
       assistantSelectedEmployeeID = '';
       assistantSelectedEmployeeName = '';
+      el.assistantSelectedPerson.classList.add('hidden');
+      el.assistantSelectedPerson.classList.remove('flex');
+    }
+
+    function rememberAssistantEmployee(employee) {
+      assistantSelectedEmployeeID = employee.EmployeeID || employee.employee_id || '';
+      assistantSelectedEmployeeName = employee.Name || employee.name || '';
       el.assistantSelectedPerson.classList.add('hidden');
       el.assistantSelectedPerson.classList.remove('flex');
     }
@@ -941,28 +967,57 @@
 
     function assistantEmployeeQuery(text) { return assistantEmployeeNameSpan(text).query; }
 
-    function insertAssistantEmployeeName(employee) {
+    function assistantPromptNameCandidates(text) {
+      const cursor = el.assistantInput.selectionStart ?? text.length;
+      const before = text.slice(0, cursor);
+      const after = text.slice(cursor);
+      const tail = /([\p{L}\p{N}@.+-]+(?:\s+[\p{L}\p{N}@.+-]+){0,3})\s*$/u.exec(before);
+      if (!tail) return [];
+      const phraseStart = before.length - tail[0].length;
+      const words = [...tail[1].matchAll(/[\p{L}\p{N}@.+-]+/gu)];
+      const candidates = [];
+      for (let count = Math.min(4, words.length); count > 0; count--) {
+        const first = words[words.length - count];
+        const last = words[words.length - 1];
+        const start = phraseStart + first.index;
+        const end = cursor + after.search(/\S|$/);
+        const query = text.slice(start, cursor).trim();
+        if (query.length >= 1) candidates.push({ query, start, end: Math.max(cursor, end) });
+      }
+      return candidates;
+    }
+
+    function insertAssistantEmployeeName(employee, spanOverride = null) {
       const text = el.assistantInput.value;
-      const span = assistantEmployeeNameSpan(text);
+      const span = spanOverride || assistantPromptNameCandidates(text)[0] || assistantEmployeeNameSpan(text);
       const name = employee.Name || employee.name || '';
       if (!name) return false;
       el.assistantInput.value = text.slice(0, span.start) + name + text.slice(span.end);
       if (assistantTaskMode) clearAssistantEmployee();
-      else setAssistantEmployee(employee);
+      else rememberAssistantEmployee(employee);
       el.assistantInput.focus();
+      const cursor = span.start + name.length;
+      el.assistantInput.setSelectionRange(cursor, cursor);
       hide(el.assistantEmployeeOptions);
-      updateAssistantSuggestions();
+      hide(el.assistantAssigneeOptions);
       return true;
     }
 
-    function insertAssistantAssigneeName(name) {
+    function insertAssistantAssigneeName(name, spanOverride = null) {
       const text = el.assistantInput.value;
       const match = /\b(?:assign(?:ed|ee)?|assing)\b(?:\s+(?:to|by))?\s*(.*)$/i.exec(text);
-      if (!match) return false;
-      const directive = /^(?:assign(?:ed|ee)?|assing)\b(?:\s+(?:to|by))?\s*/i.exec(match[0])[0];
-      el.assistantInput.value = text.slice(0, match.index) + directive + name;
+      if (match) {
+        const directive = /^(?:assign(?:ed|ee)?|assing)\b(?:\s+(?:to|by))?\s*/i.exec(match[0])[0];
+        el.assistantInput.value = text.slice(0, match.index) + directive + name + text.slice(match.index + match[0].length);
+      } else {
+        const span = spanOverride || assistantPromptNameCandidates(text)[0];
+        if (!span) return false;
+        el.assistantInput.value = text.slice(0, span.start) + `Assign to ${name}` + text.slice(span.end);
+      }
       el.assistantInput.focus();
+      el.assistantInput.setSelectionRange(el.assistantInput.value.length, el.assistantInput.value.length);
       hide(el.assistantAssigneeOptions);
+      hide(el.assistantEmployeeOptions);
       return true;
     }
 
@@ -997,48 +1052,76 @@
       return true;
     }
 
-    function autoCorrectAssistantAssignee(text, typedValue) {
-      if (!/\s$/.test(typedValue)) return false;
-      const match = /\b(?:assign(?:ed|ee)?|assing)\b(?:\s+(?:to|by))?\s*(.*)$/i.exec(text);
-      if (!match || !match[1].trim()) return false;
-      const typedName = match[1].trim().toLocaleLowerCase();
-      const aliases = { jaber: 'Mabubul Alam Patwary', 'jaber patwary': 'Mabubul Alam Patwary' };
-      const canonical = aliases[typedName] || assistantAssignees.find((name) => name.toLocaleLowerCase() === typedName);
-      if (!canonical || match[1].trim() === canonical) return false;
-      const directive = /^(?:assign(?:ed|ee)?|assing)\b(?:\s+(?:to|by))?\s*/i.exec(match[0])[0];
-      el.assistantInput.value = text.slice(0, match.index) + directive + canonical + ' ';
-      el.assistantInput.setSelectionRange(el.assistantInput.value.length, el.assistantInput.value.length);
-      return true;
+    function normalizeAssistantNamePart(value) {
+      return String(value || '').toLocaleLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
     }
-    function renderAssistantAssignees(query, purpose = 'assignee', suggestedNames = null) {
-      const q = query.toLocaleLowerCase();
-      const aliases = { jaber: 'Mabubul Alam Patwary', 'jaber patwary': 'Mabubul Alam Patwary' };
+
+    function assistantNamePartDistance(left, right) {
+      const previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+      for (let row = 1; row <= left.length; row++) {
+        let diagonal = previous[0];
+        previous[0] = row;
+        for (let column = 1; column <= right.length; column++) {
+          const above = previous[column];
+          previous[column] = Math.min(previous[column] + 1, previous[column - 1] + 1, diagonal + (left[row - 1] === right[column - 1] ? 0 : 1));
+          diagonal = above;
+        }
+      }
+      return previous[right.length];
+    }
+
+    function assistantAssigneeMatches(name, query) {
+      const aliases = {
+        'Towhedul Islam': ['towhid', 'tawhid', 'towhidul', 'tawhidul'],
+        'Muhammad Fokhrul Hasan': ['fakhrul', 'fokhrul', 'fukrul', 'fukrun'],
+        'Md. Imam Hossan Chowdhury': ['hossain', 'hasan'],
+        'Md. Fahad Hossen': ['fahad', 'hossain'],
+        'Mabubul Alam Patwary': ['mahbubul', 'mahabubul', 'patwari', 'jaber'],
+      };
+      const queryParts = String(query || '').split(/\s+/).map(normalizeAssistantNamePart).filter(Boolean);
+      if (!queryParts.length) return true;
+      const nameParts = String(name || '').split(/\s+/).map(normalizeAssistantNamePart).filter(Boolean);
+      const aliasParts = (aliases[name] || []).map(normalizeAssistantNamePart);
+      return queryParts.every((part) => {
+        const candidates = [...nameParts, ...aliasParts];
+        return candidates.some((candidate) => {
+          if (candidate.includes(part) || part.includes(candidate)) return true;
+          const limit = part.length >= 6 ? 2 : part.length >= 4 ? 1 : 0;
+          return limit > 0 && Math.abs(candidate.length - part.length) <= limit && assistantNamePartDistance(part, candidate) <= limit;
+        });
+      });
+    }
+
+    function renderAssistantAssignees(query, purpose = 'assignee', suggestedNames = null, spanOverride = null) {
+      const q = String(query || '').toLocaleLowerCase();
       const availableNames = assistantTaskMode && purpose === 'assignee' ? [...assistantAssignees, 'IT Team'] : assistantAssignees;
-      const matches = suggestedNames || [...new Set(availableNames.filter((name) => !q || name.toLocaleLowerCase().includes(q) || Object.entries(aliases).some(([alias, canonical]) => canonical === name && alias.includes(q))).concat(Object.entries(aliases).filter(([alias]) => q && alias.includes(q)).map(([, canonical]) => canonical)))];
-      el.assistantEmployeeOptions.classList.add('hidden');
-      el.assistantAssigneeOptions.replaceChildren(...matches.map((name) => {
-        const option = document.createElement('button'); option.type = 'button'; option.setAttribute('role', 'option');
-        option.className = 'block w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-violet-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500';
-        option.textContent = `👤 ${name}`;
+      const matches = suggestedNames || availableNames.filter((name) => assistantAssigneeMatches(name, q));
+      el.assistantAssigneeOptions.replaceChildren(...matches.map((name, index) => {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.setAttribute('role', 'option');
+        option.setAttribute('aria-selected', String(index === 0));
+        option.className = 'assistant-suggestion-chip assistant-assignee-chip';
+        option.textContent = (purpose === 'creator' ? 'Add name' : 'Assign to') + ' · ' + name;
         option.addEventListener('click', () => {
           if (purpose === 'creator' && insertAssistantTaskCreatorName(name)) return;
-          if (el.assistantInput.value.trim() && insertAssistantAssigneeName(name)) return;
-          hide(el.assistantAssigneeOptions);
-          sendAssistantMessage(`Assignee নির্বাচন: ${name}`, name);
+          insertAssistantAssigneeName(name, spanOverride);
         });
         return option;
       }));
-      if (matches.length) {
-        revealAssistantOptions(el.assistantAssigneeOptions);
-        setAssistantSuggestionActive(el.assistantAssigneeOptions, 0);
-      }
+      if (matches.length) revealAssistantOptions(el.assistantAssigneeOptions);
       else hide(el.assistantAssigneeOptions);
     }
 
-    function updateAssistantSuggestions() {
+    async function updateAssistantSuggestions() {
       const sequence = ++assistantSearchSequence;
       clearTimeout(assistantSearchTimer);
       const text = el.assistantInput.value;
+      if (assistantSelectedEmployeeName && !text.toLocaleLowerCase().includes(assistantSelectedEmployeeName.toLocaleLowerCase())) {
+        assistantSelectedEmployeeID = '';
+        assistantSelectedEmployeeName = '';
+        assistantConversationEmployeeID = '';
+      }
       const assigneeMatch = text.match(/\b(?:assign(?:ed|ee)?|assing)\b(?:\s+(?:to|by))?\s*(.*)$/i);
       if (assigneeMatch) {
         renderAssistantAssignees(assigneeMatch[1].trim(), 'assignee');
@@ -1053,73 +1136,63 @@
           return;
         }
       }
-      hide(el.assistantAssigneeOptions);
-      const query = assistantEmployeeQuery(text);
-      if (query.length < 1) {
+
+      const nameCandidates = assistantPromptNameCandidates(text);
+      if (!nameCandidates.length) {
+        hide(el.assistantEmployeeOptions);
+        hide(el.assistantAssigneeOptions);
+        return;
+      }
+
+      const firstPersonSpan = assistantEmployeeNameSpan(text);
+      const enteringFirstPersonName = Boolean(firstPersonSpan.query)
+        && !text.slice(firstPersonSpan.end).trim()
+        && nameCandidates.some((candidate) => candidate.start >= firstPersonSpan.start && candidate.start < firstPersonSpan.end);
+      const matchedAssignee = enteringFirstPersonName ? null : nameCandidates
+        .map((candidate) => ({
+          ...candidate,
+          matches: [...new Set([...assistantAssignees, ...(assistantTaskMode ? ['IT Team'] : [])]
+            .filter((name) => assistantAssigneeMatches(name, candidate.query)))],
+        }))
+        .find((candidate) => candidate.query.length >= 2 && candidate.matches.length);
+      if (matchedAssignee) renderAssistantAssignees(matchedAssignee.query, 'assignee', matchedAssignee.matches, matchedAssignee);
+      else hide(el.assistantAssigneeOptions);
+
+      const employeeCandidates = nameCandidates.filter((candidate) => candidate.query.length >= 2);
+      if (!employeeCandidates.length) {
         hide(el.assistantEmployeeOptions);
         return;
       }
       assistantSearchTimer = setTimeout(async () => {
         try {
-          const { ok, data } = await api('/api/search?q=' + encodeURIComponent(query));
+          const results = await Promise.all(employeeCandidates.map(async (candidate) => ({
+            candidate,
+            ...(await api('/api/search?q=' + encodeURIComponent(candidate.query))),
+          })));
           if (sequence !== assistantSearchSequence) return;
-          if (!ok) {
-            el.assistantEmployeeOptions.textContent = 'কর্মীর নাম খোঁজা যাচ্ছে না। আবার চেষ্টা করুন।';
-            revealAssistantOptions(el.assistantEmployeeOptions);
-            return;
-          }
-          const matches = Array.isArray(data.matches) ? data.matches : [];
-          if (!matches.length) {
-            el.assistantEmployeeOptions.textContent = 'কোনো কর্মী পাওয়া যায়নি। নাম, ID, email বা phone দিয়ে খুঁজুন।';
-            revealAssistantOptions(el.assistantEmployeeOptions);
-            return;
-          }
-          const employeeSpan = assistantEmployeeNameSpan(text);
-          const hasFollowingText = text.slice(employeeSpan.end).trim().length > 0;
-          const exactMatch = matches.find((employee) => (employee.Name || '').toLocaleLowerCase() === employeeSpan.query.toLocaleLowerCase());
-          if (hasFollowingText && matches.length === 1) {
-            const employee = matches[0];
-            const current = el.assistantInput.value;
-            const currentSpan = assistantEmployeeNameSpan(current);
-            el.assistantInput.value = current.slice(0, currentSpan.start) + (employee.Name || '') + current.slice(currentSpan.end);
-            if (assistantTaskMode) clearAssistantEmployee();
-            else setAssistantEmployee(employee);
+          const found = results.find((result) => result.ok && Array.isArray(result.data.matches) && result.data.matches.length);
+          const matches = found?.data.matches || [];
+          const employeeSpan = found?.candidate;
+          if (!matches.length || !employeeSpan) {
             hide(el.assistantEmployeeOptions);
             return;
           }
-          if (exactMatch && /\s$/.test(text)) {
-            const current = el.assistantInput.value;
-            const currentSpan = assistantEmployeeNameSpan(current);
-            el.assistantInput.value = current.slice(0, currentSpan.start) + exactMatch.Name + current.slice(currentSpan.end);
-            if (assistantTaskMode) clearAssistantEmployee();
-            else setAssistantEmployee(exactMatch);
-            hide(el.assistantEmployeeOptions);
-            return;
-          }
-          el.assistantEmployeeOptions.replaceChildren(...matches.map((employee) => {
-            const option = document.createElement('button'); option.type = 'button'; option.setAttribute('role', 'option');
-            option.className = 'block w-full rounded-lg px-3 py-2 text-left hover:bg-cyan-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-500';
-            const name = document.createElement('span'); name.className = 'block text-xs font-semibold text-slate-800'; name.textContent = employee.Name || '';
-            const meta = document.createElement('span'); meta.className = 'mt-0.5 block text-[10px] text-slate-500'; meta.textContent = `ID ${employee.EmployeeID || '—'} · ${employee.Department || '—'}`;
-            option.append(name, meta);
-            option.addEventListener('click', () => {
-              if (el.assistantInput.value.trim()) { insertAssistantEmployeeName(employee); return; }
-              setAssistantEmployee(employee);
-              sendAssistantMessage(`কর্মী নির্বাচন: ${employee.Name} (ID ${employee.EmployeeID})`);
-            });
+          el.assistantEmployeeOptions.replaceChildren(...matches.map((employee, index) => {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.setAttribute('role', 'option');
+            option.setAttribute('aria-selected', String(index === 0));
+            option.className = 'assistant-suggestion-chip assistant-employee-chip';
+            option.textContent = 'Employee · ' + (employee.Name || '') + ' · ' + (employee.EmployeeID || '—');
+            option.addEventListener('click', () => insertAssistantEmployeeName(employee, employeeSpan));
             return option;
           }));
           revealAssistantOptions(el.assistantEmployeeOptions);
-          setAssistantSuggestionActive(el.assistantEmployeeOptions, 0);
         } catch (_) {
-          if (sequence === assistantSearchSequence) {
-            el.assistantEmployeeOptions.textContent = 'কর্মীর নাম খোঁজা যাচ্ছে না। আবার চেষ্টা করুন।';
-            revealAssistantOptions(el.assistantEmployeeOptions);
-          }
+          if (sequence === assistantSearchSequence) hide(el.assistantEmployeeOptions);
         }
       }, 180);
     }
-
     async function loadAssistantStatus() {
       try {
         const { ok, data } = await api('/api/assistant/status');
@@ -1181,9 +1254,6 @@
       const selectedEmployeeName = assistantSelectedEmployeeName;
       if (selectedEmployeeID && selectedEmployeeName) {
         assistantConversationEmployeeID = selectedEmployeeID;
-        const selectionMessage = `Employee selected by user: ${selectedEmployeeName}, employee ID ${selectedEmployeeID}.`;
-        assistantConversation.push({ role: 'user', content: selectionMessage });
-        appendAssistantMessage('user', `কর্মী বেছে নিয়েছি: ${selectedEmployeeName} · ID ${selectedEmployeeID}`);
       }
       if (assistantConversation.length > 12) assistantConversation.splice(0, assistantConversation.length - 12);
       el.assistantSend.disabled = true;
@@ -1787,6 +1857,37 @@
       el.combinedPendingTaskEmpty.classList.toggle('hidden', pendingTasks.length > 0);
     }
 
+    function renderMyAssignedWork(tickets, tasks) {
+      const accountNames = new Set([signedInCreatorName, signedInUsername]
+        .map((name) => String(name || '').trim().toLocaleLowerCase().replace(/\s+/g, ' '))
+        .filter(Boolean));
+      el.myAssignedWorkCaption.textContent = signedInCreatorName
+        ? `Open tickets and tasks assigned to ${signedInCreatorName}`
+        : 'Sign in to see work assigned to your account';
+      const matchesAccount = (value) => accountNames.has(String(value || '').trim().toLocaleLowerCase().replace(/\s+/g, ' '));
+      const items = [
+        ...(Array.isArray(tickets) ? tickets : []).filter((ticket) => matchesAccount(ticket.assigned_to)).map((ticket) => ({ type: 'Ticket', href: '/admin', id: ticket.ticket_number || `#${ticket.id}`, title: ticket.employee?.Name || 'Employee ticket', detail: ticket.problem, status: ticket.status })),
+        ...(Array.isArray(tasks) ? tasks : []).filter((task) => matchesAccount(task.assigned_to)).map((task) => ({ type: 'Task', href: '/?view=tasks', id: `TSK-${String(task.id).padStart(6, '0')}`, title: task.title, detail: task.description, status: task.status })),
+      ].slice(0, 20);
+      el.myAssignedWorkCount.textContent = toBnDigits(items.length);
+      el.myAssignedWorkList.replaceChildren(...items.map((item) => {
+        const link = document.createElement('a');
+        link.href = item.href;
+        link.className = 'block min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 transition hover:border-cyan-300 hover:bg-cyan-50';
+        const heading = document.createElement('div'); heading.className = 'flex items-center justify-between gap-2';
+        const kind = document.createElement('span'); kind.className = 'text-[10px] font-extrabold uppercase tracking-wider text-cyan-700'; kind.textContent = item.type;
+        const state = document.createElement('span'); state.className = 'rounded-full bg-white px-2 py-1 text-[10px] font-bold capitalize text-slate-600'; state.textContent = String(item.status || 'pending').replace(/_/g, ' ');
+        heading.append(kind, state);
+        const title = document.createElement('p'); title.className = 'mt-1 truncate text-sm font-bold text-slate-800'; title.textContent = `${item.id} · ${item.title || 'Work item'}`;
+        const detail = document.createElement('p'); detail.className = 'mt-1 line-clamp-2 text-xs text-slate-500'; detail.textContent = item.detail || 'No additional details.';
+        link.append(heading, title, detail);
+        return link;
+      }));
+      el.myAssignedWorkEmpty.classList.toggle('hidden', items.length > 0);
+      if (!accountNames.size) el.myAssignedWorkEmpty.textContent = 'Sign in to see your assigned tickets and tasks.';
+      else el.myAssignedWorkEmpty.textContent = 'No open tickets or tasks assigned to you.';
+    }
+
     async function loadInventorySummary() {
       const result = await api('/api/platform/inventory/summary');
       if (!result.ok) throw new Error('Inventory totals are unavailable.');
@@ -1818,14 +1919,15 @@
       el.dashboardError.classList.add('hidden');
       try {
         const fresh = `&_refresh=${Date.now()}`;
-        const [all, pending, inProgress, done, pendingTasksResult] = await Promise.all([
+        const [all, pending, inProgress, done, pendingTasksResult, inProgressTasksResult] = await Promise.all([
           api('/api/tickets?limit=500' + fresh),
           api('/api/tickets?status=pending&limit=500' + fresh),
           api('/api/tickets?status=in_progress&limit=500' + fresh),
           api('/api/tickets?status=done&limit=1' + fresh),
           api('/api/tasks?status=pending&limit=500' + fresh),
+          api('/api/tasks?status=in_progress&limit=500' + fresh),
         ]);
-        if (!all.ok || !pending.ok || !inProgress.ok || !done.ok || !pendingTasksResult.ok) throw new Error('Dashboard data could not be loaded.');
+        if (!all.ok || !pending.ok || !inProgress.ok || !done.ok || !pendingTasksResult.ok || !inProgressTasksResult.ok) throw new Error('Dashboard data could not be loaded.');
         const tickets = Array.isArray(all.data.tickets) ? all.data.tickets : [];
         dashboardTickets = tickets;
         const pendingTickets = Array.isArray(pending.data.tickets) ? pending.data.tickets : [];
@@ -1833,8 +1935,10 @@
         const openTickets = [...pendingTickets, ...inProgressTickets];
         const openTotal = Number(pending.data.total || 0) + Number(inProgress.data.total || 0);
         const pendingTasks = Array.isArray(pendingTasksResult.data.tasks) ? pendingTasksResult.data.tasks : [];
+        const inProgressTasks = Array.isArray(inProgressTasksResult.data.tasks) ? inProgressTasksResult.data.tasks : [];
         el.combinedPendingTicketCount.textContent = toBnDigits(openTotal);
         renderCombinedPendingQueue(pendingTasks);
+        renderMyAssignedWork(openTickets, [...pendingTasks, ...inProgressTasks]);
         const doneTotal = Number(done.data.total || 0);
         const total = Number(all.data.total ?? (openTotal + doneTotal));
         const todayKey = dhakaDateKey(new Date());
@@ -2345,25 +2449,25 @@
 
       el.assistantTitle.textContent = tasksMode ? 'Task Assistant' : 'Ticket Assistant';
       el.assistantDemoFlow.textContent = tasksMode
-        ? '1. Task details  →  2. optional assignee  →  3. Assign to'
-        : '1. Employee name  →  2. Problem  →  3. Assign by name';
+        ? 'Type task details → tap a name chip to add an assignee'
+        : 'Type employee and issue → tap a name chip to insert a name';
       el.assistantDemoMessage.textContent = tasksMode
         ? 'Training room printer setup korte hobe. Assign to Towhedul Islam.'
         : 'Sumaiya Islam-er laptop-e internet nei. Assign to Rupok Kumar Roy.';
       el.assistantSubtitle.textContent = tasksMode
-        ? 'Task details → optional assignee → assign to (defaults to IT Team)'
-        : 'Employee name → problem → assign by name';
+        ? 'Type task details; tap a name chip to add an assignee. Defaults to IT Team.'
+        : 'Type employee name and issue; tap a name chip to add the assignee';
       el.assistantInput.placeholder = tasksMode ? 'Describe the task; only Assign to is optional…' : 'Ask Ticket Assistant…';
       el.assistantPreviewNotice.textContent = assistantAIEnabled
         ? ''
         : tasksMode
           ? 'Text chat works with the built-in parser. Your signed-in account is Given by; an omitted assignee goes to IT Team.'
-          : 'Text chat works with the built-in parser. Give the employee name, describe any issue, then choose an assignee.';
+          : 'Text chat works with the built-in parser. Type employee and issue; tap a name chip to add the assignee.';
       el.assistantPreviewNotice.classList.toggle('hidden', !assistantEnabled || assistantAIEnabled);
       el.assistantMessages.replaceChildren();
       const welcomeMessage = tasksMode
         ? 'Hello! Describe the task in your own words. Your signed-in account is recorded as Given by; without an individual assignee it goes to IT Team.'
-        : 'Hello! Tell me the employee name and issue, then mention who to assign it to.';
+        : 'Hello! Type employee name and issue. Tap a suggested name to insert the employee or assignee.';
       assistantConversation.push({ role: 'assistant', content: welcomeMessage });
       appendAssistantMessage('assistant', welcomeMessage);
       el.assistantMessages.append(el.assistantPreviewNotice);
@@ -2607,9 +2711,10 @@
     }
     function renderTaskBoard() {
       const query = el.taskSearchInput.value.trim().toLocaleLowerCase();
-      const pendingTasks = taskEntries.filter((task) => task.status === 'pending');
-      const visible = pendingTasks.filter((task) => {
-        const text = [task.description, task.created_by, task.assigned_to, `tsk-${task.id}`].filter(Boolean).join(' ').toLocaleLowerCase();
+      const openTasks = taskEntries.filter((task) => task.status === 'pending' || task.status === 'in_progress');
+      const visible = openTasks.filter((task) => {
+        const taskID = String(task.id);
+        const text = [task.description, task.created_by, task.assigned_to, taskID, `tsk-${taskID}`, `tsk-${taskID.padStart(6, '0')}`].filter(Boolean).join(' ').toLocaleLowerCase();
         return !query || text.includes(query);
       });
       el.taskList.replaceChildren(...visible.map(createTaskCard));
@@ -2619,20 +2724,17 @@
         const title = el.taskEmptyState.querySelector('h3');
         const message = el.taskEmptyState.querySelector('p');
         if (query) {
-          title.textContent = `No pending tasks match “${el.taskSearchInput.value.trim()}”.`;
-          message.textContent = 'Try a shorter search, or clear it to see all pending tasks.';
-        } else if (pendingTasks.length) {
-          title.textContent = 'No pending tasks';
-          message.textContent = 'There are no open tasks right now.';
-        } else if (taskEntries.length) {
+          title.textContent = `No open tasks match “${el.taskSearchInput.value.trim()}”.`;
+          message.textContent = 'Try a shorter search, or clear it to see all open tasks.';
+        } else if (taskEntries.some((task) => task.status === 'done')) {
           title.textContent = 'All caught up';
-          message.textContent = 'There are no pending tasks. Review completed work in Task Admin.';
+          message.textContent = 'There are no open tasks. Review completed work in Task Admin.';
         } else {
           title.textContent = 'No tasks yet';
           message.textContent = 'Create one with the form, or describe the work to Task Assistant.';
         }
       }
-      el.taskListSummary.textContent = `${visible.length} shown · ${pendingTasks.length} pending`;
+      el.taskListSummary.textContent = `${visible.length} shown · ${openTasks.length} open`;
       renderTaskAnalytics();
     }
 
@@ -2770,6 +2872,10 @@
     });
     el.taskRefreshButton.addEventListener('click', loadTaskBoard);
     el.taskAssistantOpenButton.addEventListener('click', () => {
+      el.assistantPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      window.setTimeout(() => el.assistantInput.focus({ preventScroll: true }), 280);
+    });
+    el.ticketAssistantOpenButton.addEventListener('click', () => {
       el.assistantPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
       window.setTimeout(() => el.assistantInput.focus({ preventScroll: true }), 280);
     });
@@ -2923,9 +3029,8 @@
     el.newTicketBtn.addEventListener('click', resetForm);
 
     // শুরুতে
-    loadCurrentUser();
+    loadCurrentUser().then(loadDashboard);
     loadPending();
-    loadDashboard();
     loadAssistantStatus();
     window.addEventListener('inventory:changed', () => loadInventorySummary().catch(() => {}));
     const initialView = new URLSearchParams(window.location.search).get('view');
@@ -2947,8 +3052,8 @@
   })();
   </script>
   <script src="/inventory.js?v=20261204-inventory-typed-history5"></script>
-  <script src="/theme.js?v=20261204-premium1"></script>
-  <script src="/notifications.js?v=20261204-laptop-acceptance6"></script>
+  <script src="/theme.js?v=20261215-page-refresh1"></script>
+  <script src="/notifications.js?v=20261215-sticky-work-alerts2"></script>
   <script src="/work-activity.js?v=activity-step3"></script>
 </body>
 </html>

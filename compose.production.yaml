@@ -1,9 +1,17 @@
 services:
+  postgres:
+    environment:
+      POSTGRES_ADMIN_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env before starting production}
+    volumes:
+      - ./scripts/postgres-init:/docker-entrypoint-initdb.d:ro
+
   app:
     environment:
       APP_ENV: production
       GIN_MODE: release
+      INCLUDE_INACTIVE: "false"
       SESSION_COOKIE_SECURE: "true"
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?Set MFA_ENCRYPTION_KEY in .env before starting production}
       OFFSITE_BACKUP_REQUIRED: "true"
       TRUSTED_PROXIES: ${CADDY_PROXY_IP:-10.250.250.2}
     networks:
@@ -15,6 +23,12 @@ services:
       OFFSITE_BACKUP_REQUIRED: "true"
       RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:?Set RESTIC_REPOSITORY in .env before starting production}
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:?Set RESTIC_PASSWORD in .env before starting production}
+
+  restore-check-db:
+    environment:
+      POSTGRES_ADMIN_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env before starting production}
+    volumes:
+      - ./scripts/postgres-init:/docker-entrypoint-initdb.d:ro
 
   caddy:
     image: caddy:2-alpine

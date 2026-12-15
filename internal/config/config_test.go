@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"encoding/base64"
+	"testing"
+)
 
 func productionConfig() Config {
 	return Config{
@@ -10,6 +13,7 @@ func productionConfig() Config {
 		AppPassword:           "mossy-forest-amber-river-2048",
 		SessionCookieSecure:   true,
 		TrustedProxies:        "10.250.250.2",
+		MFAEncryptionKey:      base64.StdEncoding.EncodeToString(make([]byte, 32)),
 		OffsiteBackupRequired: true,
 		BackupDir:             "/backups",
 		DatabaseURL:           "postgres://ticket-app:secret@postgres/ticketdb",

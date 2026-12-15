@@ -108,6 +108,9 @@ func Run(cfg config.Config) error {
 		Addr:              ":" + cfg.Port,
 		Handler:           httpapi.NewRouterWithAttachments(ticketService, healthCheck, cfg, taskService, securityService, notificationService, activityService, attachmentService, platformService),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       2 * time.Minute,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       90 * time.Second,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

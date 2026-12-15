@@ -1631,6 +1631,11 @@ func (h *Handler) allowLoginAttempt(ip string, now time.Time) bool {
 	if h.loginFailures == nil {
 		h.loginFailures = make(map[string]loginRateEntry)
 	}
+	for knownIP, entry := range h.loginFailures {
+		if now.Sub(entry.window) > 15*time.Minute {
+			delete(h.loginFailures, knownIP)
+		}
+	}
 	entry := h.loginFailures[ip]
 	if now.Sub(entry.window) > 15*time.Minute || entry.window.IsZero() {
 		entry = loginRateEntry{window: now}

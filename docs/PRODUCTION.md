@@ -13,7 +13,18 @@ CADDY_PROXY_SUBNET=10.250.250.0/24
 
 Keep `CADDY_PROXY_SUBNET` separate from existing Docker networks. The app trusts forwarded client addresses only from `CADDY_PROXY_IP`. Caddy obtains and renews the TLS certificate; the production overlay enables release mode and secure session cookies.
 
-Use unique generated passwords for `POSTGRES_PASSWORD`, `APP_PASS`, and `JENKINS_ADMIN_PASSWORD`. Generate URI-safe random values with `openssl rand -hex 32` (the PostgreSQL password is embedded in a connection URL). Do not commit `.env` or send its values in chat. Configure an MFA encryption key before enrolling authenticator MFA accounts.
+Use unique generated passwords for `POSTGRES_PASSWORD`, `POSTGRES_ADMIN_PASSWORD`, `APP_PASS`, and `JENKINS_ADMIN_PASSWORD`. Generate URI-safe random values with `openssl rand -hex 32` (the app database password is embedded in a connection URL). Generate `MFA_ENCRYPTION_KEY` with `openssl rand -base64 32`; keep the same key backed up for the lifetime of enrolled authenticator accounts. Do not commit `.env` or send its values in chat.
+
+The Postgres initialization script creates a separate `ticket_admin` superuser for database maintenance and removes cluster-wide privileges from `ticket_app` on a fresh database. The app keeps ownership of its database because it applies numbered schema migrations at startup. If the database volume already exists, init scripts do not run again; apply this once while connected as the current database administrator, before exposing the service:
+
+```sh
+docker compose -f compose.yaml -f compose.production.yaml exec -T postgres psql -U ticket_app -d postgres <<'SQL'
+\getenv admin_password POSTGRES_ADMIN_PASSWORD
+CREATE ROLE ticket_admin WITH LOGIN SUPERUSER PASSWORD :'admin_password';
+ALTER ROLE ticket_app WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+SQL
+docker compose -f compose.yaml -f compose.production.yaml restart app backup
+```
 
 In production, new and changed user passwords must be at least 16 bytes and cannot use a common default. Startup also checks stored user hashes against common defaults and refuses to serve until they are changed. `APP_PASS` only bootstraps an empty users table; changing it does not reset an existing account. Sign in to **Users & roles** and rotate existing accounts before switching `APP_ENV` to `production`.
 

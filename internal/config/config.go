@@ -1,7 +1,9 @@
 package config
 
 import (
+	"encoding/base64"
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -121,6 +123,12 @@ func (cfg Config) Validate() error {
 	if strings.TrimSpace(cfg.TrustedProxies) == "" {
 		return fmt.Errorf("TRUSTED_PROXIES must identify the reverse proxy in production")
 	}
+	if !validTrustedProxies(cfg.TrustedProxies) {
+		return fmt.Errorf("TRUSTED_PROXIES must contain valid IP addresses or CIDR ranges")
+	}
+	if !validMFAEncryptionKey(cfg.MFAEncryptionKey) {
+		return fmt.Errorf("MFA_ENCRYPTION_KEY must be a base64 encoded 32-byte key in production")
+	}
 	if !cfg.OffsiteBackupRequired || strings.TrimSpace(cfg.BackupDir) == "" {
 		return fmt.Errorf("production requires a backup directory and OFFSITE_BACKUP_REQUIRED=true")
 	}
@@ -135,4 +143,29 @@ func value(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func validTrustedProxies(value string) bool {
+	for _, proxy := range strings.Split(value, ",") {
+		proxy = strings.TrimSpace(proxy)
+		if proxy == "" {
+			return false
+		}
+		if net.ParseIP(proxy) != nil {
+			continue
+		}
+		if _, _, err := net.ParseCIDR(proxy); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func validMFAEncryptionKey(value string) bool {
+	value = strings.TrimSpace(value)
+	key, err := base64.StdEncoding.DecodeString(value)
+	if err != nil {
+		key, err = base64.RawStdEncoding.DecodeString(value)
+	}
+	return err == nil && len(key) == 32
 }

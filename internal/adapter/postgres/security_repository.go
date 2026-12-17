@@ -262,10 +262,18 @@ func (r *SecurityRepository) CreatePasswordReset(ctx context.Context, identity, 
 	return recipient, nil
 }
 
-func (r *SecurityRepository) ConsumePasswordReset(ctx context.Context, tokenHash, passwordHash string, now time.Time) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+func (r *SecurityRepository) ConsumePasswordReset(ctx context.Context, tokenHash, passwordHash string, now time.Time) (domain.User, error) {
+	var changedUser domain.User
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var reset passwordResetRecord
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("token_hash = ? AND expires_at > ?", tokenHash, now).First(&reset).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.ErrNotFound
+			}
+			return err
+		}
+		var user userRecord
+		if err := tx.Where("active = ?", true).First(&user, reset.UserID).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return domain.ErrNotFound
 			}
@@ -281,8 +289,13 @@ func (r *SecurityRepository) ConsumePasswordReset(ctx context.Context, tokenHash
 		if err := tx.Where("user_id = ?", reset.UserID).Delete(&passwordResetRecord{}).Error; err != nil {
 			return err
 		}
-		return tx.Where("user_id = ?", reset.UserID).Delete(&sessionRecord{}).Error
+		if err := tx.Where("user_id = ?", reset.UserID).Delete(&sessionRecord{}).Error; err != nil {
+			return err
+		}
+		changedUser = user.toDomain()
+		return nil
 	})
+	return changedUser, err
 }
 
 func (r *SecurityRepository) CreateAudit(ctx context.Context, event domain.AuditEvent) error {
@@ -303,6 +316,24 @@ func (r *SecurityRepository) ListAudit(ctx context.Context, limit int) ([]domain
 	}
 	records := make([]auditRecord, 0)
 	if err := r.db.WithContext(ctx).Order("created_at DESC, id DESC").Limit(limit).Find(&records).Error; err != nil {
+		return nil, err
+	}
+	events := make([]domain.AuditEvent, 0, len(records))
+	for _, record := range records {
+		events = append(events, record.toDomain())
+	}
+	return events, nil
+}
+
+func (r *SecurityRepository) ListPasswordChanges(ctx context.Context, limit int) ([]domain.AuditEvent, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	records := make([]auditRecord, 0)
+	if err := r.db.WithContext(ctx).
+		Select("id, user_id, username, role, action, resource, status_code, created_at").
+		Where("action = ? AND resource IN ? AND status_code >= ? AND status_code < ?", "POST", []string{"/api/auth/password", "/api/auth/password-reset/complete"}, 200, 300).
+		Order("created_at DESC, id DESC").Limit(limit).Find(&records).Error; err != nil {
 		return nil, err
 	}
 	events := make([]domain.AuditEvent, 0, len(records))

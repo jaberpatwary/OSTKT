@@ -417,23 +417,29 @@ func (s *SecurityService) RequestPasswordReset(ctx context.Context, identity str
 }
 
 func (s *SecurityService) CompletePasswordReset(ctx context.Context, token, newPassword string) error {
+	_, err := s.CompletePasswordResetWithUser(ctx, token, newPassword)
+	return err
+}
+
+func (s *SecurityService) CompletePasswordResetWithUser(ctx context.Context, token, newPassword string) (domain.User, error) {
 	if len(token) < 40 || len(token) > 64 {
-		return ErrInvalidPasswordReset
+		return domain.User{}, ErrInvalidPasswordReset
 	}
 	if err := s.validateNewPassword(newPassword); err != nil {
-		return err
+		return domain.User{}, err
 	}
 	hash, err := hashPassword(newPassword)
 	if err != nil {
-		return err
+		return domain.User{}, err
 	}
-	if err := s.repository.ConsumePasswordReset(ctx, hashSessionToken(token), string(hash), time.Now().UTC()); err != nil {
+	user, err := s.repository.ConsumePasswordReset(ctx, hashSessionToken(token), string(hash), time.Now().UTC())
+	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return ErrInvalidPasswordReset
+			return domain.User{}, ErrInvalidPasswordReset
 		}
-		return err
+		return domain.User{}, err
 	}
-	return nil
+	return user, nil
 }
 
 func randomSessionToken() (string, error) {
@@ -522,6 +528,10 @@ func (s *SecurityService) RecordAudit(ctx context.Context, event domain.AuditEve
 
 func (s *SecurityService) ListAudit(ctx context.Context, limit int) ([]domain.AuditEvent, error) {
 	return s.repository.ListAudit(ctx, limit)
+}
+
+func (s *SecurityService) ListPasswordChanges(ctx context.Context, limit int) ([]domain.AuditEvent, error) {
+	return s.repository.ListPasswordChanges(ctx, limit)
 }
 
 func validRole(role string) bool {

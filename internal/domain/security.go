@@ -30,9 +30,10 @@ type SecurityRepository interface {
 	UpdateUser(ctx context.Context, id uint, input UserUpdate, passwordHash string) (User, error)
 	UpdatePassword(ctx context.Context, userID uint, passwordHash string) error
 	CreatePasswordReset(ctx context.Context, identity, tokenHash string, expiresAt time.Time) (string, error)
-	ConsumePasswordReset(ctx context.Context, tokenHash, passwordHash string, now time.Time) error
+	ConsumePasswordReset(ctx context.Context, tokenHash, passwordHash string, now time.Time) (User, error)
 	CreateAudit(ctx context.Context, event AuditEvent) error
 	ListAudit(ctx context.Context, limit int) ([]AuditEvent, error)
+	ListPasswordChanges(ctx context.Context, limit int) ([]AuditEvent, error)
 	CreateSession(ctx context.Context, session LoginSession) error
 	GetSession(ctx context.Context, tokenHash string) (LoginSession, error)
 	DeleteSession(ctx context.Context, tokenHash string) error

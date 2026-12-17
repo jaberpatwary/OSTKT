@@ -95,6 +95,7 @@
       { href: '/workspace', label: 'Operations', icon: '<path d="M3 20h18M5 20V8l7-5 7 5v12M9 20v-7h6v7"/>' },
       { href: '/admin/users', label: 'Users & roles', roles: ['admin'], icon: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0m2-9h4m-2-2v4"/>' },
       { href: '/admin/audit', label: 'Audit history', roles: ['admin', 'manager'], icon: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/>' },
+      { href: '/admin/password-log', label: 'Password changes', roles: ['admin'], icon: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8 2 2-2 2 2 2-3 3-2-2-3 3"/>' },
       { href: '/admin/health', label: 'System health', roles: ['admin', 'manager'], icon: '<path d="M3 12h4l2-6 4 12 2-6h6"/><path d="M4 4h16v16H4z"/>' },
       { href: '/account/security', label: 'Account security', roles: ['admin', 'manager'], icon: '<path d="M12 3 5 6v5c0 4.6 2.9 8.2 7 10 4.1-1.8 7-5.4 7-10V6z"/><path d="m9 12 2 2 4-4"/>' },
       { href: '/account/security', label: 'Reset password', roles: ['agent'], icon: '<path d="M12 3 5 6v5c0 4.6 2.9 8.2 7 10 4.1-1.8 7-5.4 7-10V6z"/><path d="m9 12 2 2 4-4"/>' }

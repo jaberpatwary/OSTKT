@@ -70,11 +70,13 @@ type SecurityUseCase interface {
 	ChangePassword(ctx context.Context, user domain.User, currentPassword, newPassword string) error
 	RequestPasswordReset(ctx context.Context, identity string) (email, token string, expiresAt time.Time, err error)
 	CompletePasswordReset(ctx context.Context, token, newPassword string) error
+	CompletePasswordResetWithUser(ctx context.Context, token, newPassword string) (domain.User, error)
 	ListUsers(ctx context.Context) ([]domain.User, error)
 	CreateUser(ctx context.Context, input domain.UserInput) (domain.User, error)
 	UpdateUser(ctx context.Context, id uint, input domain.UserUpdate) (domain.User, error)
 	RecordAudit(ctx context.Context, event domain.AuditEvent) error
 	ListAudit(ctx context.Context, limit int) ([]domain.AuditEvent, error)
+	ListPasswordChanges(ctx context.Context, limit int) ([]domain.AuditEvent, error)
 }
 
 type PasswordResetMailer interface {
@@ -357,7 +359,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	router.StaticFile("/admin-enhancements.js", "./static/admin-enhancements.js")
 	site.Use(func(c *gin.Context) {
 		path := c.Request.URL.Path
-		if path == "/" || path == "/dashboard" || path == "/workspace" || path == "/inventory" || strings.HasPrefix(path, "/inventory/") || path == "/login" || path == "/password-reset" || path == "/account/security" || path == "/admin" || path == "/admin/tasks" || path == "/admin/inventory" || path == "/admin/users" || path == "/admin/audit" || path == "/admin/health" {
+		if path == "/" || path == "/dashboard" || path == "/workspace" || path == "/inventory" || strings.HasPrefix(path, "/inventory/") || path == "/login" || path == "/password-reset" || path == "/account/security" || path == "/admin" || path == "/admin/tasks" || path == "/admin/inventory" || path == "/admin/users" || path == "/admin/audit" || path == "/admin/password-log" || path == "/admin/health" {
 			c.Header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
 			c.Header("Pragma", "no-cache")
 		}
@@ -379,6 +381,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	}
 	site.GET("/admin/users", handler.requireRoles("admin"), func(c *gin.Context) { c.File("./static/admin-users.html") })
 	site.GET("/admin/audit", handler.requireRoles("admin", "manager"), func(c *gin.Context) { c.File("./static/admin-audit.html") })
+	site.GET("/admin/password-log", handler.requireRoles("admin"), func(c *gin.Context) { c.File("./static/admin-password-log.html") })
 	site.GET("/admin/health", handler.requireRoles("admin", "manager"), func(c *gin.Context) { c.File("./static/admin-health.html") })
 	api := site.Group("/api")
 	if security != nil {
@@ -396,6 +399,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 		api.POST("/admin/users", handler.requireRoles("admin"), handler.createUser)
 		api.PUT("/admin/users/:id", handler.requireRoles("admin"), handler.updateUser)
 		api.GET("/admin/audit", handler.requireRoles("admin", "manager"), handler.listAudit)
+		api.GET("/admin/password-changes", handler.requireRoles("admin"), handler.listPasswordChanges)
 		api.GET("/admin/operations/health", handler.requireRoles("admin", "manager"), handler.operationsHealth)
 		if notifications != nil {
 			api.GET("/notifications", handler.listNotifications)
@@ -1634,7 +1638,8 @@ func (h *Handler) completePasswordReset(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "reset link is invalid or expired; request a new one"})
 		return
 	}
-	if err := h.security.CompletePasswordReset(c.Request.Context(), request.Token, request.NewPassword); err != nil {
+	user, err := h.security.CompletePasswordResetWithUser(c.Request.Context(), request.Token, request.NewPassword)
+	if err != nil {
 		switch {
 		case errors.Is(err, usecase.ErrInvalidPasswordReset):
 			c.JSON(http.StatusBadRequest, gin.H{"error": "reset link is invalid or expired; request a new one"})
@@ -1645,6 +1650,17 @@ func (h *Handler) completePasswordReset(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not reset password right now"})
 		}
 		return
+	}
+	userAgent := c.Request.UserAgent()
+	if len(userAgent) > 256 {
+		userAgent = userAgent[:256]
+	}
+	if err := h.security.RecordAudit(c.Request.Context(), domain.AuditEvent{
+		UserID: user.ID, Username: user.Username, Role: user.Role,
+		Action: c.Request.Method, Resource: c.Request.URL.Path, StatusCode: http.StatusOK,
+		IPAddress: c.ClientIP(), UserAgent: userAgent, CreatedAt: time.Now().UTC(),
+	}); err != nil {
+		log.Printf("could not record password reset audit event for user %d", user.ID)
 	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{"ok": true, "message": "password reset; sign in with the new password"})
@@ -1889,6 +1905,27 @@ func (h *Handler) listAudit(c *gin.Context) {
 	if err != nil {
 		log.Printf("audit list failed: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not load audit history"})
+		return
+	}
+	if user, ok := currentAuthenticatedUser(c); ok && user.Role != "admin" {
+		visible := events[:0]
+		for _, event := range events {
+			if event.Resource == "/api/auth/password" || event.Resource == "/api/auth/password-reset/complete" {
+				continue
+			}
+			visible = append(visible, event)
+		}
+		events = visible
+	}
+	c.JSON(http.StatusOK, gin.H{"events": events})
+}
+
+func (h *Handler) listPasswordChanges(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	events, err := h.security.ListPasswordChanges(c.Request.Context(), limit)
+	if err != nil {
+		log.Printf("password change history list failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not load password change history"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"events": events})

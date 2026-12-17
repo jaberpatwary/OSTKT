@@ -3,6 +3,7 @@ package email
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"strings"
@@ -36,6 +37,26 @@ func (s *Sender) SendTicket(ctx context.Context, ticket domain.Ticket, location 
 	message.SetHeader("Subject", fmt.Sprintf("✅ আপনার টিকিট সম্পন্ন হয়েছে — %s", ticket.TicketNumber))
 	message.SetBody("text/plain", textBody)
 	message.AddAlternative("text/html", htmlBody)
+	dialer := mail.NewDialer(s.config.SMTPHost, s.config.SMTPPort, s.config.SMTPUser, s.config.SMTPPassword)
+	dialer.Timeout = 20 * time.Second
+	if s.config.SMTPPort != 465 {
+		dialer.StartTLSPolicy = mail.MandatoryStartTLS
+	}
+	return dialer.DialAndSend(message)
+}
+
+func (s *Sender) SendPasswordReset(ctx context.Context, recipient, resetURL string, expiresAt time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !s.Enabled() {
+		return errors.New("SMTP is not configured")
+	}
+	message := mail.NewMessage()
+	message.SetAddressHeader("From", s.config.SMTPFrom, s.config.SMTPFromName)
+	message.SetHeader("To", recipient)
+	message.SetHeader("Subject", "Reset your Auto Ticket System password")
+	message.SetBody("text/plain", fmt.Sprintf("Use this one-time link to reset your password:\n\n%s\n\nThe link expires at %s UTC. If you did not request a reset, you can ignore this email.", resetURL, expiresAt.UTC().Format("15:04, 02 Jan 2006")))
 	dialer := mail.NewDialer(s.config.SMTPHost, s.config.SMTPPort, s.config.SMTPUser, s.config.SMTPPassword)
 	dialer.Timeout = 20 * time.Second
 	if s.config.SMTPPort != 465 {

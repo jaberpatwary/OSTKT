@@ -26,6 +26,8 @@ SQL
 docker compose -f compose.yaml -f compose.production.yaml restart app backup
 ```
 
+Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` from your mail provider. In **Users & roles**, set a unique recovery email for every account that needs password recovery. Existing accounts have no recovery email until an admin adds one; the app will not send reset links to accounts with a missing or shared address.
+
 In production, new and changed user passwords must be at least 16 bytes and cannot use a common default. Startup also checks stored user hashes against common defaults and refuses to serve until they are changed. `APP_PASS` only bootstraps an empty users table; changing it does not reset an existing account. Sign in to **Users & roles** and rotate existing accounts before switching `APP_ENV` to `production`.
 
 ## Encrypted offsite backup
@@ -78,4 +80,4 @@ Startup schema changes are recorded in PostgreSQL's `schema_migrations` table an
 
 The Jenkinsfile runs `go test ./...`, `go vet ./...`, the npm audit, the UI build, and the Linux build. Configure a Jenkins Pipeline or Multibranch Pipeline for the GitHub repository to execute it. The Render deploy step remains optional and requires the `render-deploy-hook` Jenkins credential.
 
-SMTP email, the employee workbook, and the offsite S3-compatible service are external integrations. Add their real credentials and private workbook path in the host secret/config store; this repository intentionally does not contain those secrets. Without SMTP credentials, in-app notifications continue to work but email notifications are not sent.
+SMTP email, the employee workbook, and the offsite S3-compatible service are external integrations. SMTP is required in production for self-service password recovery; add its real credentials and the private workbook path in the host secret/config store. This repository intentionally does not contain those secrets. The application stores only an admin-managed recovery email for each account, sends a one-time 30-minute reset link, and invalidates existing sessions after a reset.

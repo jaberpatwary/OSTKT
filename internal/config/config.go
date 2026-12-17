@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 type Config struct {
 	Port                  string
+	AppBaseURL            string
 	DatabaseURL           string
 	SQLitePath            string
 	ExcelPath             string
@@ -59,6 +61,7 @@ func Load() (Config, error) {
 	}
 	cfg := Config{
 		Port:                  value("PORT", "8080"),
+		AppBaseURL:            value("APP_BASE_URL", "http://localhost:18080"),
 		DatabaseURL:           value("DATABASE_URL", ""),
 		SQLitePath:            value("SQLITE_PATH", "tickets.db"),
 		ExcelPath:             value("EXCEL_PATH", "employees.xlsx"),
@@ -128,6 +131,13 @@ func (cfg Config) Validate() error {
 	}
 	if !validMFAEncryptionKey(cfg.MFAEncryptionKey) {
 		return fmt.Errorf("MFA_ENCRYPTION_KEY must be a base64 encoded 32-byte key in production")
+	}
+	publicURL, err := url.Parse(strings.TrimSpace(cfg.AppBaseURL))
+	if err != nil || publicURL.Scheme != "https" || publicURL.Hostname() == "" || publicURL.User != nil || publicURL.RawQuery != "" || publicURL.Fragment != "" || (publicURL.Path != "" && publicURL.Path != "/") {
+		return fmt.Errorf("APP_BASE_URL must be an HTTPS origin in production")
+	}
+	if cfg.SMTPHost == "" || cfg.SMTPUser == "" || cfg.SMTPPassword == "" || cfg.SMTPFrom == "" || cfg.SMTPPort < 1 || cfg.SMTPPort > 65535 {
+		return fmt.Errorf("SMTP_HOST, SMTP_USER, SMTP_PASS, SMTP_FROM and a valid SMTP_PORT are required in production for password recovery")
 	}
 	if !cfg.OffsiteBackupRequired || strings.TrimSpace(cfg.BackupDir) == "" {
 		return fmt.Errorf("production requires a backup directory and OFFSITE_BACKUP_REQUIRED=true")

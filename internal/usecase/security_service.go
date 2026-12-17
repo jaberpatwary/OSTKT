@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/mail"
 	"net/url"
 	"regexp"
 	"strings"
@@ -41,6 +42,8 @@ const (
 
 var (
 	ErrInvalidCredentials       = errors.New("invalid username or password")
+	ErrPasswordUnchanged        = errors.New("new password must be different from current password")
+	ErrInvalidPasswordReset     = errors.New("password reset link is invalid or expired")
 	ErrInvalidUser              = errors.New("invalid user details")
 	ErrWeakPassword             = errors.New("password is required")
 	ErrProductionPasswordPolicy = errors.New("production passwords must be at least 16 bytes and not use a common default")
@@ -378,6 +381,61 @@ func (s *SecurityService) RevokeSession(ctx context.Context, token string) error
 	return s.repository.DeleteSession(ctx, hashSessionToken(token))
 }
 
+func (s *SecurityService) ChangePassword(ctx context.Context, user domain.User, currentPassword, newPassword string) error {
+	verified, err := s.Authenticate(ctx, user.Username, currentPassword)
+	if err != nil || verified.ID != user.ID {
+		return ErrInvalidCredentials
+	}
+	if currentPassword == newPassword {
+		return ErrPasswordUnchanged
+	}
+	if err := s.validateNewPassword(newPassword); err != nil {
+		return err
+	}
+	hash, err := hashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	return s.repository.UpdatePassword(ctx, user.ID, string(hash))
+}
+
+func (s *SecurityService) RequestPasswordReset(ctx context.Context, identity string) (email, token string, expiresAt time.Time, err error) {
+	identity = strings.TrimSpace(identity)
+	if identity == "" || len([]rune(identity)) > 320 {
+		return "", "", time.Time{}, domain.ErrNotFound
+	}
+	token, err = randomSessionToken()
+	if err != nil {
+		return "", "", time.Time{}, err
+	}
+	expiresAt = time.Now().UTC().Add(30 * time.Minute)
+	email, err = s.repository.CreatePasswordReset(ctx, identity, hashSessionToken(token), expiresAt)
+	if err != nil {
+		return "", "", time.Time{}, err
+	}
+	return email, token, expiresAt, nil
+}
+
+func (s *SecurityService) CompletePasswordReset(ctx context.Context, token, newPassword string) error {
+	if len(token) < 40 || len(token) > 64 {
+		return ErrInvalidPasswordReset
+	}
+	if err := s.validateNewPassword(newPassword); err != nil {
+		return err
+	}
+	hash, err := hashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	if err := s.repository.ConsumePasswordReset(ctx, hashSessionToken(token), string(hash), time.Now().UTC()); err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return ErrInvalidPasswordReset
+		}
+		return err
+	}
+	return nil
+}
+
 func randomSessionToken() (string, error) {
 	buffer := make([]byte, 32)
 	if _, err := rand.Read(buffer); err != nil {
@@ -397,6 +455,11 @@ func (s *SecurityService) ListUsers(ctx context.Context) ([]domain.User, error) 
 
 func (s *SecurityService) CreateUser(ctx context.Context, input domain.UserInput) (domain.User, error) {
 	input.Username = strings.ToLower(strings.TrimSpace(input.Username))
+	email, err := normalizeAccountEmail(input.Email)
+	if err != nil {
+		return domain.User{}, ErrInvalidUser
+	}
+	input.Email = email
 	input.DisplayName = strings.TrimSpace(input.DisplayName)
 	input.Role = strings.ToLower(strings.TrimSpace(input.Role))
 	if !usernamePattern.MatchString(input.Username) || input.DisplayName == "" || len([]rune(input.DisplayName)) > 256 || !validRole(input.Role) {
@@ -414,6 +477,11 @@ func (s *SecurityService) CreateUser(ctx context.Context, input domain.UserInput
 }
 
 func (s *SecurityService) UpdateUser(ctx context.Context, id uint, input domain.UserUpdate) (domain.User, error) {
+	email, err := normalizeAccountEmail(input.Email)
+	if err != nil {
+		return domain.User{}, ErrInvalidUser
+	}
+	input.Email = email
 	input.DisplayName = strings.TrimSpace(input.DisplayName)
 	input.Role = strings.ToLower(strings.TrimSpace(input.Role))
 	if input.DisplayName == "" || len([]rune(input.DisplayName)) > 256 || !validRole(input.Role) {
@@ -431,6 +499,18 @@ func (s *SecurityService) UpdateUser(ctx context.Context, id uint, input domain.
 		passwordHash = string(hash)
 	}
 	return s.repository.UpdateUser(ctx, id, input, passwordHash)
+}
+
+func normalizeAccountEmail(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return "", nil
+	}
+	address, err := mail.ParseAddress(value)
+	if err != nil || address.Address != value || len(value) > 320 {
+		return "", ErrInvalidUser
+	}
+	return strings.ToLower(value), nil
 }
 
 func (s *SecurityService) RecordAudit(ctx context.Context, event domain.AuditEvent) error {

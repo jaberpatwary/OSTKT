@@ -16,6 +16,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -29,6 +30,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"ticket-system/internal/adapter/email"
 	groqapi "ticket-system/internal/adapter/groq"
 	"ticket-system/internal/config"
 	"ticket-system/internal/domain"
@@ -65,11 +67,19 @@ type SecurityUseCase interface {
 	BeginMFASetup(ctx context.Context, user domain.User) (string, string, error)
 	ConfirmMFASetup(ctx context.Context, user domain.User, code string) error
 	DisableMFA(ctx context.Context, user domain.User, password, code string) error
+	ChangePassword(ctx context.Context, user domain.User, currentPassword, newPassword string) error
+	RequestPasswordReset(ctx context.Context, identity string) (email, token string, expiresAt time.Time, err error)
+	CompletePasswordReset(ctx context.Context, token, newPassword string) error
 	ListUsers(ctx context.Context) ([]domain.User, error)
 	CreateUser(ctx context.Context, input domain.UserInput) (domain.User, error)
 	UpdateUser(ctx context.Context, id uint, input domain.UserUpdate) (domain.User, error)
 	RecordAudit(ctx context.Context, event domain.AuditEvent) error
 	ListAudit(ctx context.Context, limit int) ([]domain.AuditEvent, error)
+}
+
+type PasswordResetMailer interface {
+	Enabled() bool
+	SendPasswordReset(ctx context.Context, recipient, resetURL string, expiresAt time.Time) error
 }
 
 type NotificationUseCase interface {
@@ -197,7 +207,10 @@ type Handler struct {
 	backupInterval        time.Duration
 	offsiteBackupRequired bool
 	emailStatus           string
+	emailRequired         bool
 	emailWebhookSecret    string
+	passwordResetMailer   PasswordResetMailer
+	publicBaseURL         string
 	sessionCookieSecure   bool
 	loginMu               sync.Mutex
 	loginFailures         map[string]loginRateEntry
@@ -300,7 +313,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	} else if configuredMailSettings > 0 {
 		emailStatus = "incomplete"
 	}
-	handler := &Handler{tickets: tickets, healthCheck: healthCheck, tasks: tasks, security: security, notifications: notifications, activities: activities, attachments: attachments, platform: platform, backupDir: cfg.BackupDir, backupInterval: cfg.BackupInterval, offsiteBackupRequired: cfg.OffsiteBackupRequired, emailStatus: emailStatus, emailWebhookSecret: cfg.EmailWebhookSecret, sessionCookieSecure: cfg.SessionCookieSecure, assistant: groqapi.NewClient(cfg.GroqAPIKey, cfg.GroqModel), assistantRates: make(map[string]assistantRateEntry), loginFailures: make(map[string]loginRateEntry)}
+	handler := &Handler{tickets: tickets, healthCheck: healthCheck, tasks: tasks, security: security, notifications: notifications, activities: activities, attachments: attachments, platform: platform, backupDir: cfg.BackupDir, backupInterval: cfg.BackupInterval, offsiteBackupRequired: cfg.OffsiteBackupRequired, emailStatus: emailStatus, emailRequired: cfg.Environment == "production", emailWebhookSecret: cfg.EmailWebhookSecret, passwordResetMailer: email.NewSender(cfg), publicBaseURL: strings.TrimRight(cfg.AppBaseURL, "/"), sessionCookieSecure: cfg.SessionCookieSecure, assistant: groqapi.NewClient(cfg.GroqAPIKey, cfg.GroqModel), assistantRates: make(map[string]assistantRateEntry), loginFailures: make(map[string]loginRateEntry)}
 	router.GET("/readyz", handler.readiness)
 	router.POST("/integrations/email/inbound", handler.inboundEmail)
 	site := router.Group("/")
@@ -310,6 +323,13 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 			c.Header("Cache-Control", "no-store, no-cache, must-revalidate")
 			c.File("./static/login.html")
 		})
+		site.GET("/password-reset", func(c *gin.Context) {
+			c.Header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+			c.Header("Referrer-Policy", "no-referrer")
+			c.File("./static/password-reset.html")
+		})
+		site.POST("/api/auth/password-reset/request", handler.requestPasswordReset)
+		site.POST("/api/auth/password-reset/complete", handler.completePasswordReset)
 		site.GET("/account/security", func(c *gin.Context) { c.File("./static/account-security.html") })
 		site.POST("/api/auth/login", handler.login)
 		log.Println("Database-backed cookie session authentication enabled")
@@ -337,7 +357,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 	router.StaticFile("/admin-enhancements.js", "./static/admin-enhancements.js")
 	site.Use(func(c *gin.Context) {
 		path := c.Request.URL.Path
-		if path == "/" || path == "/dashboard" || path == "/workspace" || path == "/inventory" || strings.HasPrefix(path, "/inventory/") || path == "/login" || path == "/account/security" || path == "/admin" || path == "/admin/tasks" || path == "/admin/inventory" || path == "/admin/users" || path == "/admin/audit" || path == "/admin/health" {
+		if path == "/" || path == "/dashboard" || path == "/workspace" || path == "/inventory" || strings.HasPrefix(path, "/inventory/") || path == "/login" || path == "/password-reset" || path == "/account/security" || path == "/admin" || path == "/admin/tasks" || path == "/admin/inventory" || path == "/admin/users" || path == "/admin/audit" || path == "/admin/health" {
 			c.Header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
 			c.Header("Pragma", "no-cache")
 		}
@@ -366,6 +386,7 @@ func newRouter(tickets TicketUseCase, healthCheck func(context.Context) error, c
 		api.Use(handler.auditWrites())
 		api.GET("/auth/me", handler.currentUser)
 		api.POST("/auth/logout", handler.logout)
+		api.POST("/auth/password", handler.changePassword)
 		api.GET("/auth/mfa", handler.mfaStatus)
 		api.POST("/auth/mfa/setup", handler.beginMFASetup)
 		api.POST("/auth/mfa/confirm", handler.confirmMFASetup)
@@ -835,7 +856,7 @@ func (h *Handler) operationsHealth(c *gin.Context) {
 		"database":           gin.H{"status": map[bool]string{true: "connected", false: "unavailable"}[databaseOK]},
 		"backup":             backup,
 		"employee_directory": employees,
-		"email":              gin.H{"status": h.emailStatus, "required": false},
+		"email":              gin.H{"status": h.emailStatus, "required": h.emailRequired},
 	})
 }
 
@@ -1434,7 +1455,7 @@ func httpAuthChallenge(c *gin.Context) {
 func (h *Handler) sessionAuthentication() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
-		if path == "/login" || path == "/api/auth/login" {
+		if path == "/login" || path == "/api/auth/login" || path == "/password-reset" || path == "/api/auth/password-reset/request" || path == "/api/auth/password-reset/complete" {
 			c.Next()
 			return
 		}
@@ -1520,6 +1541,113 @@ func (h *Handler) logout(c *gin.Context) {
 	}
 	h.clearSessionCookies(c)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+type changePasswordRequest struct {
+	CurrentPassword string `json:"current_password"`
+	NewPassword     string `json:"new_password"`
+}
+
+func (h *Handler) changePassword(c *gin.Context) {
+	user, ok := currentAuthenticatedUser(c)
+	if !ok {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "login required"})
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
+	var request changePasswordRequest
+	if err := c.ShouldBindJSON(&request); err != nil || request.CurrentPassword == "" || request.NewPassword == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "enter your current and new passwords"})
+		return
+	}
+	if err := h.security.ChangePassword(c.Request.Context(), user, request.CurrentPassword, request.NewPassword); err != nil {
+		switch {
+		case errors.Is(err, usecase.ErrInvalidCredentials):
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "current password is incorrect"})
+		case errors.Is(err, usecase.ErrPasswordUnchanged):
+			c.JSON(http.StatusBadRequest, gin.H{"error": "choose a password you have not used for this account"})
+		case errors.Is(err, usecase.ErrWeakPassword), errors.Is(err, usecase.ErrProductionPasswordPolicy), errors.Is(err, usecase.ErrPasswordTooLong):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		default:
+			log.Printf("password change failed for user %d: %v", user.ID, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not change password right now"})
+		}
+		return
+	}
+	h.clearSessionCookies(c)
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"ok": true, "message": "password changed; sign in again"})
+}
+
+type requestPasswordResetRequest struct {
+	Identity string `json:"identity"`
+}
+
+type completePasswordResetRequest struct {
+	Token       string `json:"token"`
+	NewPassword string `json:"new_password"`
+}
+
+func (h *Handler) requestPasswordReset(c *gin.Context) {
+	respond := func() {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusAccepted, gin.H{"ok": true, "message": "If an account matches and has a recovery email, reset instructions will be sent."})
+	}
+	if !h.allowLoginAttempt("password-reset:"+c.ClientIP(), time.Now()) {
+		c.Header("Retry-After", "900")
+		respond()
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
+	var request requestPasswordResetRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		respond()
+		return
+	}
+	if h.passwordResetMailer == nil || !h.passwordResetMailer.Enabled() {
+		respond()
+		return
+	}
+	recipient, token, expiresAt, err := h.security.RequestPasswordReset(c.Request.Context(), request.Identity)
+	if err != nil {
+		if !errors.Is(err, domain.ErrNotFound) {
+			log.Printf("password reset request could not be processed")
+		}
+		respond()
+		return
+	}
+	if h.publicBaseURL != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		resetURL := h.publicBaseURL + "/password-reset#token=" + url.QueryEscape(token)
+		if err := h.passwordResetMailer.SendPasswordReset(ctx, recipient, resetURL, expiresAt); err != nil {
+			log.Printf("password reset email delivery failed")
+		}
+		cancel()
+	}
+	respond()
+}
+
+func (h *Handler) completePasswordReset(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
+	var request completePasswordResetRequest
+	if err := c.ShouldBindJSON(&request); err != nil || request.Token == "" || request.NewPassword == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "reset link is invalid or expired; request a new one"})
+		return
+	}
+	if err := h.security.CompletePasswordReset(c.Request.Context(), request.Token, request.NewPassword); err != nil {
+		switch {
+		case errors.Is(err, usecase.ErrInvalidPasswordReset):
+			c.JSON(http.StatusBadRequest, gin.H{"error": "reset link is invalid or expired; request a new one"})
+		case errors.Is(err, usecase.ErrWeakPassword), errors.Is(err, usecase.ErrProductionPasswordPolicy), errors.Is(err, usecase.ErrPasswordTooLong):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		default:
+			log.Printf("password reset completion failed")
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not reset password right now"})
+		}
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"ok": true, "message": "password reset; sign in with the new password"})
 }
 
 func (h *Handler) mfaStatus(c *gin.Context) {
@@ -1700,6 +1828,7 @@ func (h *Handler) listUsers(c *gin.Context) {
 
 type createUserRequest struct {
 	Username    string `json:"username"`
+	Email       string `json:"email"`
 	DisplayName string `json:"display_name"`
 	Role        string `json:"role"`
 	Password    string `json:"password"`
@@ -1713,7 +1842,7 @@ func (h *Handler) createUser(c *gin.Context) {
 		return
 	}
 	user, err := h.security.CreateUser(c.Request.Context(), domain.UserInput{
-		Username: request.Username, DisplayName: request.DisplayName,
+		Username: request.Username, Email: request.Email, DisplayName: request.DisplayName,
 		Role: request.Role, Password: request.Password, Active: true,
 	})
 	if err != nil {
@@ -1724,6 +1853,7 @@ func (h *Handler) createUser(c *gin.Context) {
 }
 
 type updateUserRequest struct {
+	Email       string `json:"email"`
 	DisplayName string `json:"display_name"`
 	Role        string `json:"role"`
 	Password    string `json:"password"`
@@ -1743,7 +1873,7 @@ func (h *Handler) updateUser(c *gin.Context) {
 		return
 	}
 	user, err := h.security.UpdateUser(c.Request.Context(), uint(id), domain.UserUpdate{
-		DisplayName: request.DisplayName, Role: request.Role,
+		Email: request.Email, DisplayName: request.DisplayName, Role: request.Role,
 		Password: request.Password, Active: request.Active,
 	})
 	if err != nil {

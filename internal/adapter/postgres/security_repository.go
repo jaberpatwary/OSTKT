@@ -16,6 +16,7 @@ import (
 type userRecord struct {
 	ID           uint   `gorm:"primaryKey"`
 	Username     string `gorm:"size:256;not null;uniqueIndex"`
+	Email        string `gorm:"size:320;not null;default:'';index"`
 	DisplayName  string `gorm:"size:256;not null"`
 	Role         string `gorm:"size:20;not null;index"`
 	PasswordHash string `gorm:"size:255;not null"`
@@ -28,9 +29,18 @@ type userRecord struct {
 
 func (userRecord) TableName() string { return "users" }
 
+type passwordResetRecord struct {
+	TokenHash string    `gorm:"primaryKey;size:64"`
+	UserID    uint      `gorm:"not null;index"`
+	ExpiresAt time.Time `gorm:"not null;index"`
+	CreatedAt time.Time
+}
+
+func (passwordResetRecord) TableName() string { return "password_reset_tokens" }
+
 func (r userRecord) toDomain() domain.User {
 	return domain.User{
-		ID: r.ID, Username: r.Username, DisplayName: r.DisplayName, Role: r.Role,
+		ID: r.ID, Username: r.Username, Email: r.Email, DisplayName: r.DisplayName, Role: r.Role,
 		Active: r.Active, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		MFAEnabled: r.MFAEnabled,
 	}
@@ -80,8 +90,13 @@ func NewSecurityRepository(db *gorm.DB) *SecurityRepository {
 }
 
 func (r *SecurityRepository) Migrate() error {
-	return applySchemaMigration(r.db, "security.0001_initial_schema", func(tx *gorm.DB) error {
+	if err := applySchemaMigration(r.db, "security.0001_initial_schema", func(tx *gorm.DB) error {
 		return tx.AutoMigrate(&userRecord{}, &auditRecord{}, &sessionRecord{})
+	}); err != nil {
+		return err
+	}
+	return applySchemaMigration(r.db, "security.0002_password_recovery", func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&userRecord{}, &passwordResetRecord{})
 	})
 }
 
@@ -142,6 +157,7 @@ func (r *SecurityRepository) ListUsers(ctx context.Context) ([]domain.User, erro
 func (r *SecurityRepository) CreateUser(ctx context.Context, input domain.UserInput, passwordHash string) (domain.User, error) {
 	record := userRecord{
 		Username:    strings.ToLower(strings.TrimSpace(input.Username)),
+		Email:       strings.ToLower(strings.TrimSpace(input.Email)),
 		DisplayName: strings.TrimSpace(input.DisplayName), Role: input.Role,
 		PasswordHash: passwordHash, Active: input.Active,
 	}
@@ -174,6 +190,7 @@ func (r *SecurityRepository) UpdateUser(ctx context.Context, id uint, input doma
 			}
 		}
 		changes := map[string]any{
+			"email":        strings.ToLower(strings.TrimSpace(input.Email)),
 			"display_name": strings.TrimSpace(input.DisplayName),
 			"role":         input.Role,
 			"active":       input.Active,
@@ -187,12 +204,85 @@ func (r *SecurityRepository) UpdateUser(ctx context.Context, id uint, input doma
 		if err := tx.Where("user_id = ?", id).Delete(&sessionRecord{}).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("user_id = ?", id).Delete(&passwordResetRecord{}).Error; err != nil {
+			return err
+		}
 		return tx.First(&updated, id).Error
 	}, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return domain.User{}, err
 	}
 	return updated.toDomain(), nil
+}
+
+func (r *SecurityRepository) UpdatePassword(ctx context.Context, userID uint, passwordHash string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&userRecord{}).Where("id = ? AND active = ?", userID, true).Update("password_hash", passwordHash)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return domain.ErrNotFound
+		}
+		return tx.Where("user_id = ?", userID).Delete(&sessionRecord{}).Error
+	})
+}
+
+func (r *SecurityRepository) CreatePasswordReset(ctx context.Context, identity, tokenHash string, expiresAt time.Time) (string, error) {
+	identity = strings.ToLower(strings.TrimSpace(identity))
+	var recipient string
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("expires_at <= ?", time.Now().UTC()).Delete(&passwordResetRecord{}).Error; err != nil {
+			return err
+		}
+		var users []userRecord
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("active = ? AND (LOWER(username) = ? OR LOWER(email) = ?)", true, identity, identity).Limit(2).Find(&users).Error; err != nil {
+			return err
+		}
+		if len(users) != 1 || strings.TrimSpace(users[0].Email) == "" {
+			return domain.ErrNotFound
+		}
+		user := users[0]
+		var emailCount int64
+		if err := tx.Model(&userRecord{}).Where("LOWER(email) = ?", strings.ToLower(user.Email)).Count(&emailCount).Error; err != nil {
+			return err
+		}
+		if emailCount != 1 {
+			return domain.ErrNotFound
+		}
+		recipient = user.Email
+		if err := tx.Where("user_id = ?", user.ID).Delete(&passwordResetRecord{}).Error; err != nil {
+			return err
+		}
+		return tx.Create(&passwordResetRecord{TokenHash: tokenHash, UserID: user.ID, ExpiresAt: expiresAt}).Error
+	})
+	if err != nil {
+		return "", err
+	}
+	return recipient, nil
+}
+
+func (r *SecurityRepository) ConsumePasswordReset(ctx context.Context, tokenHash, passwordHash string, now time.Time) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var reset passwordResetRecord
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("token_hash = ? AND expires_at > ?", tokenHash, now).First(&reset).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.ErrNotFound
+			}
+			return err
+		}
+		result := tx.Model(&userRecord{}).Where("id = ? AND active = ?", reset.UserID, true).Update("password_hash", passwordHash)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return domain.ErrNotFound
+		}
+		if err := tx.Where("user_id = ?", reset.UserID).Delete(&passwordResetRecord{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("user_id = ?", reset.UserID).Delete(&sessionRecord{}).Error
+	})
 }
 
 func (r *SecurityRepository) CreateAudit(ctx context.Context, event domain.AuditEvent) error {

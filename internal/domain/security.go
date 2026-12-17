@@ -28,6 +28,9 @@ type SecurityRepository interface {
 	ListUsers(ctx context.Context) ([]User, error)
 	CreateUser(ctx context.Context, input UserInput, passwordHash string) (User, error)
 	UpdateUser(ctx context.Context, id uint, input UserUpdate, passwordHash string) (User, error)
+	UpdatePassword(ctx context.Context, userID uint, passwordHash string) error
+	CreatePasswordReset(ctx context.Context, identity, tokenHash string, expiresAt time.Time) (string, error)
+	ConsumePasswordReset(ctx context.Context, tokenHash, passwordHash string, now time.Time) error
 	CreateAudit(ctx context.Context, event AuditEvent) error
 	ListAudit(ctx context.Context, limit int) ([]AuditEvent, error)
 	CreateSession(ctx context.Context, session LoginSession) error

@@ -2,7 +2,7 @@
 
 এই Service Desk-এ ticket, task, inventory handover/return, employee lookup, notifications, SLA, audit history, service catalog এবং operations workspace আছে। Employee directory Excel workbook থেকে পড়ে; workbook পরিবর্তন হলে app পরের lookup-এ তালিকাটি reload করে।
 
-Backend Go + Gin + GORM-এ তৈরি। Docker Compose-এ PostgreSQL, Go/vanilla JavaScript UI, locally built Tailwind CSS, optional SMTP/Groq integration, Jenkins CI এবং local backup/restore worker রয়েছে। Production hosting ও secret management deployment অনুযায়ী configure করতে হবে।
+Backend Go + Gin + GORM-এ তৈরি। Docker Compose-এ PostgreSQL, Go/vanilla JavaScript UI, locally built Tailwind CSS, SMTP/Groq integration, Jenkins CI এবং local backup/restore worker রয়েছে। SMTP local-এ optional, কিন্তু production self-service password recovery-এর জন্য required। Production hosting ও secret management deployment অনুযায়ী configure করতে হবে।
 
 ---
 
@@ -269,7 +269,7 @@ For API access, save the login cookie jar and send the returned CSRF token as `X
 | `ATTACHMENT_DIR` | `attachments` | Uploaded ticket/task files; use persistent storage in production |
 | `APP_USER` / `APP_PASS` | — | Initial administrator credentials, used only when the users table is empty |
 | `SESSION_COOKIE_SECURE` | `false` locally | Set `true` when served over HTTPS; enables the Secure session cookies |
-| `MFA_ENCRYPTION_KEY` | — | Optional 32-byte base64 key for encrypted authenticator secrets; keep it backed up |
+| `MFA_ENCRYPTION_KEY` | — | Required in production; 32-byte base64 key for encrypted authenticator secrets; keep it backed up |
 | `EMAIL_WEBHOOK_SECRET` | — | Optional HMAC secret for signed inbound email-to-ticket webhook; use 32+ random characters |
 | `SLA_BUSINESS_HOURS` | `false` | Count SLA target time only within the configured local work calendar |
 | `SLA_BUSINESS_START` / `SLA_BUSINESS_END` | `09:00` / `17:00` | Local workday opening and closing time |
@@ -330,7 +330,7 @@ The initial roles are:
 - **Manager:** ticket and task operations, plus read-only audit history.
 - **Agent:** ticket and task operations.
 
-Admins can deactivate accounts or change their role. The final active administrator cannot be deactivated or demoted. The audit page at `/admin/audit` records each authenticated write request's actor, role, action, route, response code, IP address, browser, and time. It intentionally does not store request bodies or passwords. Sign-in uses database-backed sessions, CSRF tokens, a 20-attempt per-IP login limit, and optional TOTP authenticator MFA at `/account/security`. Set `SESSION_COOKIE_SECURE=true` behind HTTPS. Generate `MFA_ENCRYPTION_KEY` with `openssl rand -base64 32`, store it in a secret manager, and keep the same value for the lifetime of enrolled MFA accounts.
+Admins can deactivate accounts or change their role. Add a unique recovery email for each account in **Users & roles**. Users can change a password from `/account/security` or use **Forgot password?** on the sign-in page; email reset links expire after 30 minutes and revoke all active sessions. The final active administrator cannot be deactivated or demoted. The audit page at `/admin/audit` records each authenticated write request's actor, role, action, route, response code, IP address, browser, and time. It intentionally does not store request bodies or passwords. Sign-in uses database-backed sessions, CSRF tokens, a 20-attempt per-IP login limit, and optional TOTP authenticator MFA at `/account/security`. Set `SESSION_COOKIE_SECURE=true` behind HTTPS. Generate `MFA_ENCRYPTION_KEY` with `openssl rand -base64 32`, store it in a secret manager, and keep the same value for the lifetime of enrolled MFA accounts.
 
 ## Automatic work alerts
 

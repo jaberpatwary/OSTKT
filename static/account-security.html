@@ -19,9 +19,19 @@
 <body class="min-h-screen bg-slate-50 text-slate-800">
   <main class="mx-auto max-w-3xl px-4 py-8 sm:px-6">
     <header class="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-900 to-teal-900 px-6 py-6 text-white shadow-xl">
-      <div><p class="text-xs font-extrabold uppercase tracking-[.18em] text-teal-200">ACCOUNT</p><h1 class="mt-1 text-2xl font-extrabold">Security settings</h1><p class="mt-1 text-sm text-slate-300">Protect your service desk account with an authenticator app.</p></div>
+      <div><p class="text-xs font-extrabold uppercase tracking-[.18em] text-teal-200">ACCOUNT</p><h1 class="mt-1 text-2xl font-extrabold">Security settings</h1><p class="mt-1 text-sm text-slate-300">Manage your password and authenticator security.</p></div>
       <nav class="flex flex-wrap gap-2"><button id="themeToggle" type="button" data-theme-toggle class="rounded-xl border border-white/25 px-3 py-2 text-xs font-semibold">Dark mode</button><a href="/dashboard" class="rounded-xl border border-white/25 px-3 py-2 text-xs font-semibold">Dashboard</a></nav>
     </header>
+    <section class="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+      <div><h2 class="text-lg font-bold">Change your password</h2><p class="mt-1 text-sm text-slate-500">Confirm your current password to set a new one. Changing it signs out all sessions.</p></div>
+      <form id="passwordForm" class="mt-5 grid gap-4 sm:grid-cols-2">
+        <label class="text-xs font-bold">Current password<input id="currentPassword" type="password" autocomplete="current-password" required class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm" /></label>
+        <div class="hidden sm:block"></div>
+        <label class="text-xs font-bold">New password<input id="newPassword" type="password" autocomplete="new-password" required maxlength="8192" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm" /></label>
+        <label class="text-xs font-bold">Confirm new password<input id="confirmNewPassword" type="password" autocomplete="new-password" required maxlength="8192" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm" /></label>
+        <div class="sm:col-span-2"><p class="text-xs text-slate-500">Production passwords must be at least 16 bytes and cannot use a common default.</p><button id="changePasswordButton" type="submit" class="mt-3 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">Update password</button><p id="passwordMessage" class="mt-3 min-h-5 text-sm" role="status" aria-live="polite"></p></div>
+      </form>
+    </section>
     <section class="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
       <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-lg font-bold">Two-factor authentication</h2><p class="mt-1 text-sm text-slate-500">Use a TOTP authenticator such as Microsoft Authenticator, Google Authenticator, or 1Password.</p></div><span id="mfaStatus" class="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">Checking…</span></div>
       <div id="setupArea" class="mt-6">
@@ -53,6 +63,7 @@
         return data;
       }
       function showMessage(text, isError) { $('securityMessage').textContent = text; $('securityMessage').className = `mt-4 min-h-5 text-sm ${isError ? 'text-rose-700' : 'text-emerald-700'}`; }
+      function showPasswordMessage(text, isError) { $('passwordMessage').textContent = text; $('passwordMessage').className = `mt-3 min-h-5 text-sm ${isError ? 'text-rose-700' : 'text-emerald-700'}`; }
       async function loadStatus() {
         try {
           const data = await request('/api/auth/mfa');
@@ -76,6 +87,20 @@
       $('disableButton').addEventListener('click', async () => {
         try { await request('/api/auth/mfa/disable', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('disablePassword').value, code: $('disableCode').value }) }); showMessage('MFA disabled. Redirecting to sign in.', false); setTimeout(() => location.replace('/login'), 1000); }
         catch (error) { showMessage(error.message, true); }
+      });
+      $('passwordForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if ($('newPassword').value !== $('confirmNewPassword').value) { showPasswordMessage('The new passwords do not match.', true); return; }
+        const button = $('changePasswordButton');
+        button.disabled = true;
+        showPasswordMessage('', false);
+        try {
+          await request('/api/auth/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current_password: $('currentPassword').value, new_password: $('newPassword').value }) });
+          $('passwordForm').reset();
+          showPasswordMessage('Password changed. Signing you out so you can sign in with the new password.', false);
+          setTimeout(() => location.replace('/login'), 1200);
+        } catch (error) { showPasswordMessage(error.message, true); }
+        finally { button.disabled = false; }
       });
       loadStatus();
     })();

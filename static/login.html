@@ -44,6 +44,7 @@
       <button id="submitButton" type="submit" data-state="idle">Sign in</button>
       <p id="loginError" class="error" role="alert" aria-live="polite"></p>
     </form>
+    <p class="foot"><a id="forgotPasswordLink" href="/password-reset" style="color:#a5b4fc;font-weight:700;text-decoration:underline">Forgot password?</a></p>
     <p class="foot" id="footerText">Auto Ticket System · Authorized team members only</p>
   </main>
   <script>
@@ -68,6 +69,7 @@
         document.getElementById('passwordLabel').textContent = t.password;
         document.getElementById('authCodeLabel').textContent = t.authCode;
         document.getElementById('mfaHint').textContent = t.mfaHint;
+        document.getElementById('forgotPasswordLink').textContent = selected === 'bn' ? 'Password bhule gechen?' : 'Forgot password?';
         document.getElementById('footerText').textContent = t.footer;
         if (button.dataset.state === 'idle') button.textContent = t.submit;
         currentLanguage = selected;

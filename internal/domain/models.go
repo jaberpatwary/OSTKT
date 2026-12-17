@@ -100,6 +100,7 @@ type TaskFilter struct {
 type User struct {
 	ID          uint      `json:"id"`
 	Username    string    `json:"username"`
+	Email       string    `json:"email"`
 	DisplayName string    `json:"display_name"`
 	Role        string    `json:"role"`
 	Active      bool      `json:"active"`
@@ -110,6 +111,7 @@ type User struct {
 
 type UserInput struct {
 	Username    string
+	Email       string
 	DisplayName string
 	Role        string
 	Password    string
@@ -117,6 +119,7 @@ type UserInput struct {
 }
 
 type UserUpdate struct {
+	Email       string
 	DisplayName string
 	Role        string
 	Password    string

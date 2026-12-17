@@ -8,9 +8,15 @@ import (
 func productionConfig() Config {
 	return Config{
 		Environment:           "production",
+		AppBaseURL:            "https://desk.example.com",
 		GinMode:               "release",
 		AppUser:               "admin",
 		AppPassword:           "mossy-forest-amber-river-2048",
+		SMTPHost:              "smtp.example.com",
+		SMTPPort:              587,
+		SMTPUser:              "service@example.com",
+		SMTPPassword:          "smtp-test-secret",
+		SMTPFrom:              "service@example.com",
 		SessionCookieSecure:   true,
 		TrustedProxies:        "10.250.250.2",
 		MFAEncryptionKey:      base64.StdEncoding.EncodeToString(make([]byte, 32)),

@@ -15,7 +15,7 @@ import (
 )
 
 type ticketRecord struct {
-	ID           uint   `gorm:"primaryKey"`
+	ID           uint   `gorm:"primaryKey;index:idx_tickets_created_id,priority:2;index:idx_tickets_status_created_id,priority:3"`
 	TicketNumber string `gorm:"uniqueIndex;not null"`
 	EmployeeName string `gorm:"not null"`
 	EmployeeID   string
@@ -29,9 +29,9 @@ type ticketRecord struct {
 	SLAPausedAt  *time.Time
 	Email        string
 	Phone        string
-	Status       string `gorm:"default:pending"`
+	Status       string `gorm:"default:pending;index:idx_tickets_status_created_id,priority:1"`
 	EmailSentAt  *time.Time
-	CreatedAt    time.Time
+	CreatedAt    time.Time `gorm:"index:idx_tickets_created_id,priority:1;index:idx_tickets_status_created_id,priority:2"`
 	UpdatedAt    time.Time
 }
 
@@ -88,6 +88,11 @@ func NewTicketRepository(db *gorm.DB) *TicketRepository {
 func (r *TicketRepository) Migrate() error {
 	if err := applySchemaMigration(r.db, "tickets.0001_initial_schema", func(tx *gorm.DB) error {
 		return tx.AutoMigrate(&ticketRecord{}, &ticketNumberCounter{})
+	}); err != nil {
+		return err
+	}
+	if err := applySchemaMigration(r.db, "tickets.0002_list_indexes", func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&ticketRecord{})
 	}); err != nil {
 		return err
 	}
@@ -184,6 +189,17 @@ func (r *TicketRepository) SetEmailSentAt(ctx context.Context, id uint, sentAt t
 
 func (r *TicketRepository) List(ctx context.Context, filter domain.TicketFilter) ([]domain.Ticket, int64, error) {
 	query := r.db.WithContext(ctx).Model(&ticketRecord{})
+	if len(filter.Assignees) > 0 {
+		assignees := make([]string, 0, len(filter.Assignees))
+		for _, assignee := range filter.Assignees {
+			if value := strings.ToLower(strings.TrimSpace(assignee)); value != "" {
+				assignees = append(assignees, value)
+			}
+		}
+		if len(assignees) > 0 {
+			query = query.Where("LOWER(TRIM(assigned_to)) IN ?", assignees)
+		}
+	}
 	if filter.Status != "" {
 		query = query.Where("status = ?", filter.Status)
 	}

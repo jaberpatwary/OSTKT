@@ -5,7 +5,7 @@
   const categoryNames = { laptop: 'Laptop', pc: 'Desktop PC', monitor: 'Monitor', keyboard: 'Keyboard', mouse: 'Mouse', headphone: 'Headphone', webcam: 'Webcam', ssd: 'SSD', hdd: 'HDD', other: 'Other' };
   const isSerializedCategory = (category) => category === 'laptop' || category === 'pc';
   const movementNames = { stock_added: 'Stock received', issued: 'Issued to employee', returned: 'Returned to stock', archived: 'Equipment removed', details_updated: 'Equipment details updated', transferred: 'Transferred to employee', receipt_confirmed: 'Receipt confirmed' };
-  const number = (value) => new Intl.NumberFormat().format(Number(value) || 0);
+  const number = (value) => new Intl.NumberFormat('en').format(Number(value) || 0);
   const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   let inventory = { items: [], issues: [], movements: [], summary: {} };
   let inventoryAdminSnapshot = null;
@@ -19,6 +19,8 @@
   let laptopReceiptSearchTimer = 0;
   let laptopReceiptMatches = [];
   let laptopReceiptActiveIndex = -1;
+  let laptopReceiptReturnFocus = null;
+  let inventoryTransferReturnFocus = null;
   let inventorySearchTimer = 0;
   let inventoryRequestSequence = 0;
   let inventoryHistoryOffset = 0;
@@ -129,12 +131,12 @@
   function formatDate(value) {
     if (!value) return 'No return date';
     const date = new Date(`${value}T00:00:00Z`);
-    return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+    return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
   }
   function formatDateTime(value) {
     if (!value) return 'Time not recorded';
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? 'Time not recorded' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' }).format(date);
+    return Number.isNaN(date.getTime()) ? 'Time not recorded' : new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' }).format(date);
   }
   function setError(message = '') {
     const box = $('inventoryError');
@@ -569,6 +571,7 @@
   }
   function openLaptopReceiptConfirmation(issue) {
     const workspace = $('laptopReceiptWorkspace');
+    laptopReceiptReturnFocus = document.activeElement;
     $('laptopReceiptForm').reset();
     $('laptopReceiptError').textContent = '';
     $('laptopReceiptError').classList.add('hidden');
@@ -589,6 +592,8 @@
     $('laptopReceiptError').classList.add('hidden');
     hideLaptopReceiptSuggestions();
     window.clearTimeout(laptopReceiptSearchTimer);
+    if (laptopReceiptReturnFocus?.isConnected) laptopReceiptReturnFocus.focus();
+    laptopReceiptReturnFocus = null;
   }
   function hideLaptopReceiptSuggestions() {
     const box = $('laptopReceiptSuggestions');
@@ -725,7 +730,7 @@
       quantityLabel.textContent = quantity;
       const dateTime = document.createElement('time');
       dateTime.dateTime = movement.created_at || '';
-      dateTime.textContent = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' }).format(new Date(movement.created_at));
+      dateTime.textContent = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' }).format(new Date(movement.created_at));
       meta.append(quantityLabel, dateTime);
       row.append(content, meta);
       list.append(row);
@@ -1326,6 +1331,7 @@
   }
 
   function openTransfer(issue) {
+    inventoryTransferReturnFocus = document.activeElement;
     $('inventoryTransferForm').reset();
     $('inventoryTransferIssueId').value = String(issue.id);
     $('inventoryTransferItem').textContent = `${issue.item_name}${issue.asset_tag ? ` · ${issue.asset_tag}` : ''} · currently with ${issue.employee_name}`;
@@ -1346,6 +1352,8 @@
     transferSelectedEmployee = null;
     transferEmployeeMatches = [];
     transferEmployeeActiveIndex = -1;
+    if (inventoryTransferReturnFocus?.isConnected) inventoryTransferReturnFocus.focus();
+    inventoryTransferReturnFocus = null;
   }
   function chooseTransferEmployee(index) {
     const employee = transferEmployeeMatches[index];
@@ -1635,6 +1643,29 @@
   $('inventoryHistoryNext').addEventListener('click', () => {
     inventoryHistoryOffset += 25;
     void loadInventoryHistory();
+  });
+  document.addEventListener('keydown', (event) => {
+    const transferDialog = $('inventoryTransferWorkspace');
+    const receiptDialog = $('laptopReceiptWorkspace');
+    const dialog = transferDialog && !transferDialog.classList.contains('hidden') ? transferDialog
+      : receiptDialog && !receiptDialog.classList.contains('hidden') ? receiptDialog : null;
+    if (!dialog) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (dialog === transferDialog) closeTransfer(); else closeLaptopReceiptConfirmation();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = [...dialog.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
+      .filter((item) => !item.hidden && item.getClientRects().length);
+    if (!focusable.length) { event.preventDefault(); return; }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+      event.preventDefault(); last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+      event.preventDefault(); first.focus();
+    }
   });
   $('inventoryTransferCancel').addEventListener('click', closeTransfer);
   $('inventoryTransferWorkspace').addEventListener('click', (event) => {

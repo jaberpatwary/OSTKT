@@ -2,6 +2,8 @@
 
 ## HTTPS deployment
 
+Run `node scripts/preflight-production.mjs` from the project directory before starting the production profile. It checks that Docker can resolve every required Compose setting and that the private employee workbook is present. It does not start or restart services. The check fails until `POSTGRES_ADMIN_PASSWORD` and the other production values are filled in `.env` or supplied by the host secret manager.
+
 The default Compose setup is for this PC: the app and Jenkins ports bind to localhost. For a public deployment, add a DNS `A`/`AAAA` record for the app domain and allow inbound TCP 80/443 (UDP 443 is optional for HTTP/3). In the ignored `.env`, set:
 
 ```env
@@ -28,7 +30,7 @@ docker compose -f compose.yaml -f compose.production.yaml restart app backup
 
 Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` from your mail provider. In **Users & roles**, set a unique recovery email for every account that needs password recovery. Existing accounts have no recovery email until an admin adds one; the app will not send reset links to accounts with a missing or shared address.
 
-In production, new and changed user passwords must be at least 16 bytes and cannot use a common default. Startup also checks stored user hashes against common defaults and refuses to serve until they are changed. `APP_PASS` only bootstraps an empty users table; changing it does not reset an existing account. Sign in to **Users & roles** and rotate existing accounts before switching `APP_ENV` to `production`.
+In production, new and changed user passwords must be at least 16 bytes and cannot use a common default. Startup also checks stored user hashes against common defaults and refuses to serve until they are changed. `APP_USER` and `APP_PASS` are needed together only for the first administrator on an empty users table; remove both from the host secret store after that account exists. Changing `APP_PASS` does not reset an existing account. Sign in to **Users & roles** and rotate existing accounts before switching `APP_ENV` to `production`.
 
 ## Encrypted offsite backup
 
@@ -74,7 +76,7 @@ The restore command uses the local backup when present and falls back to the enc
 
 ## Schema migration tracking
 
-Startup schema changes are recorded in PostgreSQL's `schema_migrations` table and applied in a transaction under a database advisory lock. A fresh deployment records each repository's `0001` baseline; existing databases are upgraded in place and keep their data. Add a new numbered migration key when changing a repository's models. Never edit an already-applied version. The migration ledger records forward application time; rollback is performed from a verified database backup, not by automatically reversing DDL.
+Startup schema changes are recorded in PostgreSQL's `schema_migrations` table and applied in a transaction under a database advisory lock. A fresh deployment records each repository's `0001` baseline; existing databases are upgraded in place and keep their data. Login, password recovery, assistant, and inventory request counters are stored in PostgreSQL so multiple app processes share the same limits. Add a new numbered migration key when changing a repository's models. Never edit an already-applied version. The migration ledger records forward application time; rollback is performed from a verified database backup, not by automatically reversing DDL.
 
 ## CI and external integrations
 

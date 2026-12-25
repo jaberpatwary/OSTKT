@@ -47,6 +47,7 @@ pipeline {
         stage('Build UI') {
             steps {
                 sh 'node --version && npm --version'
+                sh 'node --check scripts/preflight-production.mjs'
                 sh 'npm ci --no-audit --no-fund'
                 sh 'npm audit --audit-level=high'
                 sh 'npm run build:ui'

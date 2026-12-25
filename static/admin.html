@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -27,14 +27,14 @@
       <div>
         <p class="text-sm font-semibold uppercase tracking-wider text-blue-600">Auto Ticket System</p>
         <h1 class="mt-1 text-3xl font-bold text-slate-900">Admin Panel</h1>
-        <p class="mt-1 text-slate-500">টিকিট দেখুন, status filter করুন, Pending টিকিট Done করুন।</p>
+        <p class="mt-1 text-slate-500">Review tickets, filter by status, and mark pending tickets as done.</p>
       </div>
       <nav class="flex flex-wrap gap-2"><button id="themeToggle" type="button" class="rounded-xl border border-slate-200 bg-white px-4 py-2 font-semibold text-slate-700 shadow-sm hover:bg-slate-100" aria-pressed="false">🌙 Dark mode</button><a href="/" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2 font-semibold text-slate-700 shadow-sm hover:bg-slate-100">← Ticket Form</a><a href="/dashboard" class="inline-flex items-center rounded-xl border border-cyan-200 bg-white px-4 py-2 font-semibold text-cyan-700 shadow-sm hover:bg-cyan-50">Dashboard</a><a href="/admin/tasks" class="inline-flex items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 font-semibold text-white hover:bg-white/20">Task admin</a><a href="/admin/inventory" data-roles="admin,manager" class="inline-flex items-center rounded-xl border border-teal-200 bg-white/10 px-4 py-2 font-semibold text-teal-100 hover:bg-teal-800/30">Inventory admin</a><a href="/admin/users" data-roles="admin" class="inline-flex items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 font-semibold text-white hover:bg-white/20">Users &amp; roles</a><a href="/admin/audit" data-roles="admin,manager" class="inline-flex items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 font-semibold text-white hover:bg-white/20">Audit</a><a href="/?view=tasks" class="inline-flex items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 font-semibold text-white hover:bg-white/20">Task board</a></nav>
     </header>
 
     <section aria-label="Ticket summary" class="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-3 xl:grid-cols-6">
       <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <p class="text-sm text-slate-500">মোট টিকিট</p>
+        <p class="text-sm text-slate-500">Total tickets</p>
         <p id="totalCount" class="mt-1 text-3xl font-bold text-slate-900">—</p>
       </div>
       <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 shadow-sm">
@@ -63,36 +63,47 @@
 
     <section aria-labelledby="assigneeWorkloadTitle" class="mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div><h2 id="assigneeWorkloadTitle" class="text-lg font-bold text-slate-900">Assignee অনুযায়ী Pending ticket</h2><p class="text-sm text-slate-500">নাম বা Pending count-এ click করলে কাজের তালিকা খুলবে। সেখান থেকে Done করতে পারবেন।</p></div>
+        <div><h2 id="assigneeWorkloadTitle" class="text-lg font-bold text-slate-900">Pending tickets by assignee</h2><p class="text-sm text-slate-500">Select a name or pending count to view the assigned work and mark items done.</p></div>
         <span id="workloadTotal" class="rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-800">—</span>
       </div>
       <div id="assigneeWorkload" class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3"></div>
-      <p id="workloadEmpty" class="hidden py-5 text-center text-sm text-slate-400">কোনো Pending ticket নেই।</p>
+      <p id="workloadEmpty" class="hidden py-5 text-center text-sm text-slate-400">No pending tickets.</p>
     </section>
 
     <section class="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div class="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 class="text-xl font-bold text-slate-900">টিকিট তালিকা</h2>
-          <p id="listSummary" class="text-sm text-slate-500" aria-live="polite">তালিকা লোড হচ্ছে…</p>
+          <h2 class="text-xl font-bold text-slate-900">Ticket list</h2>
+          <p id="listSummary" class="text-sm text-slate-500" aria-live="polite">Loading tickets…</p>
+          <p class="mt-1 text-xs text-slate-500">Pending: waiting · In progress: being worked on · Done: completed</p>
         </div>
-        <div class="flex flex-col gap-2 sm:flex-row">
+        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+          <details class="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2">
+            <summary class="cursor-pointer text-sm font-semibold text-slate-700">Date range and presets</summary>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
           <div class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1" role="group" aria-label="Choose ticket date">
             <button id="ticketPrevDay" type="button" title="Previous day" aria-label="Previous day" class="rounded-lg px-2.5 py-2 text-sm font-bold text-slate-700 hover:bg-white">‹</button>
             <label class="sr-only" for="ticketDayFilter">Show tickets created on this day</label>
             <input id="ticketDayFilter" type="date" title="Choose a ticket date" class="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200" />
             <button id="ticketNextDay" type="button" title="Next day" aria-label="Next day" class="rounded-lg px-2.5 py-2 text-sm font-bold text-slate-700 hover:bg-white">›</button>
             <button id="ticketDateScopeToggle" type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" aria-label="Return to today">Today</button>
+            <button id="ticketAllDates" type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" aria-label="Show tickets from all dates">All dates</button>
           </div>
+          <label class="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">Year <input id="ticketYearFilter" type="number" min="1900" placeholder="All years" class="w-24 min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-800" /></label>
+          <label class="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">Month (1-12) <input id="ticketMonthFilter" type="number" min="1" max="12" placeholder="All" class="w-16 min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-800" /></label>
+          <label class="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">Period <select id="ticketPeriodFilter" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800"><option value="">All dates</option><option value="30">Last 1 month (30 days)</option><option value="15">Last 15 days</option><option value="7">Last 1 week (7 days)</option><option value="3">Last 3 days</option><option value="custom">Custom days</option></select></label>
+          <label id="ticketCustomDaysWrap" class="hidden flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">Days <input id="ticketDaysFilter" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="e.g. 10" class="w-20 min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-800" /></label>
+            </div>
+          </details>
           <label class="sr-only" for="statusFilter">Status filter</label>
           <select id="statusFilter" class="rounded-xl border border-slate-300 bg-white px-3 py-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
-            <option value="">সব status</option>
+            <option value="">All statuses</option>
             <option value="pending">Pending</option>
             <option value="in_progress">In progress</option>
             <option value="done">Done</option>
           </select>
-          <label class="sr-only" for="searchInput">টিকিট খুঁজুন</label>
-          <input id="searchInput" type="search" placeholder="নাম / ID / ticket no." class="min-w-0 rounded-xl border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 sm:w-64" />
+          <label class="sr-only" for="searchInput">Search tickets</label>
+          <input id="searchInput" type="search" placeholder="Name / ID / ticket number" class="min-w-0 rounded-xl border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 sm:w-64" />
           <button id="refreshBtn" type="button" class="rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60">↻ Refresh</button>
           <button id="ticketExportCSV" type="button" title="Export tickets matching the current date, status, and search filters" class="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 font-semibold text-emerald-800 hover:bg-emerald-100 disabled:cursor-wait disabled:opacity-60">Export CSV</button>
         </div>
@@ -104,14 +115,14 @@
           <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th scope="col" class="px-4 py-3">Ticket</th>
-              <th scope="col" class="px-4 py-3">কর্মী</th>
-              <th scope="col" class="px-4 py-3">বিভাগ</th>
-              <th scope="col" class="px-4 py-3">সমস্যা</th>
+              <th scope="col" class="px-4 py-3">Employee</th>
+              <th scope="col" class="px-4 py-3">Department</th>
+              <th scope="col" class="px-4 py-3">Problem</th>
               <th scope="col" class="px-4 py-3">Asset tag</th>
               <th scope="col" class="px-4 py-3">Priority / SLA</th>
               <th scope="col" class="px-4 py-3">Assignee</th>
               <th scope="col" class="px-4 py-3">Created by</th>
-              <th scope="col" class="px-4 py-3">তৈরির সময়</th>
+              <th scope="col" class="px-4 py-3">Created</th>
               <th scope="col" class="px-4 py-3">Status</th>
               <th scope="col" class="px-4 py-3 text-right">Action</th>
             </tr>
@@ -123,497 +134,18 @@
         <span id="ticketPageSummary" class="text-xs text-slate-500">Page 1</span>
         <div class="flex gap-2"><button id="ticketPrevPage" type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40">Previous</button><button id="ticketNextPage" type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40">Next</button></div>
       </div>
-      <div id="emptyState" class="hidden px-4 py-12 text-center text-slate-500">এই filter-এ কোনো ticket নেই।</div>
-      <p class="border-t border-slate-100 px-4 py-3 text-xs text-slate-400">নিরাপত্তার জন্য এই তালিকায় কর্মীর email ও phone দেখানো হয় না।</p>
+      <div id="emptyState" class="hidden px-4 py-12 text-center text-slate-500">No tickets match these filters.</div>
+      <p class="border-t border-slate-100 px-4 py-3 text-xs text-slate-400">Employee email addresses and phone numbers are hidden for security.</p>
     </section>
 
 
   </main>
 
-  <script>
-  (() => {
-    'use strict';
-    const $ = (id) => document.getElementById(id);
-    const rows = $('ticketRows');
-    const filter = $('statusFilter');
-    const search = $('searchInput');
-    const refresh = $('refreshBtn');
-    const dayFilter = $('ticketDayFilter');
-    const dateScopeToggle = $('ticketDateScopeToggle');
-    const exportButton = $('ticketExportCSV');
-    const pageSize = 50;
-    const number = (value) => new Intl.NumberFormat('bn-BD').format(value);
-    function todayInDhaka() {
-      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
-    }
-    function shiftCalendarDay(day, amount) {
-      const [year, month, date] = day.split('-').map(Number);
-      return new Date(Date.UTC(year, month - 1, date + amount)).toISOString().slice(0, 10);
-    }
-    function syncTicketDateControls() {
-      const today = todayInDhaka();
-      dayFilter.max = today;
-      $('ticketPrevDay').disabled = !dayFilter.value;
-      $('ticketNextDay').disabled = !dayFilter.value || dayFilter.value >= today;
-      dateScopeToggle.textContent = 'Today';
-      dateScopeToggle.setAttribute('aria-label', 'Return to today');
-    }
-    function setTicketDay(day) {
-      dayFilter.value = day;
-      syncTicketDateControls();
-      ticketPage = 0;
-      loadTickets();
-    }
-    function ticketDayQuery() {
-      if (!dayFilter.value && search.value.trim()) return '';
-      const day = dayFilter.value || todayInDhaka();
-      const start = new Date(`${day}T00:00:00+06:00`);
-      const until = new Date(start.getTime() + 24 * 60 * 60 * 1000);
-      return `&from=${encodeURIComponent(start.toISOString())}&until=${encodeURIComponent(until.toISOString())}`;
-    }
-    const workloadRoot = $('assigneeWorkload');
-    const dateFmt = new Intl.DateTimeFormat('bn-BD', {
-      day: 'numeric', month: 'short', year: 'numeric',
-      hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Dhaka'
-    });
-    let tickets = [];
-    let ticketTotal = 0;
-    let ticketPage = 0;
-    let requestSequence = 0;
-    let ticketSearchTimer = 0;
-
-    async function getJSON(path, options) {
-      const response = await fetch(path, { cache: 'no-store', ...(options || {}) });
-      let data = {};
-      try { data = await response.json(); } catch (_) {}
-      return { ok: response.ok, status: response.status, data };
-    }
-
-    function cell(text, className) {
-      const td = document.createElement('td');
-      td.className = className || 'px-4 py-3';
-      td.textContent = text == null || text === '' ? '—' : String(text);
-      return td;
-    }
-
-    function renderAssigneeWorkload(pendingTickets) {
-      const groups = new Map();
-      pendingTickets.forEach((ticket) => {
-        const name = (ticket.assigned_to || '').trim() || 'Unassigned';
-        if (!groups.has(name)) groups.set(name, []);
-        groups.get(name).push(ticket);
-      });
-      const sorted = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
-      workloadRoot.replaceChildren(...sorted.map(([assignee, assignedTickets]) => {
-        const card = document.createElement('details');
-        card.className = 'overflow-hidden rounded-xl border border-slate-200 bg-slate-50';
-        const summary = document.createElement('summary');
-        summary.className = 'flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-3 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-500';
-        const name = document.createElement('span'); name.className = 'truncate text-sm font-semibold text-slate-800'; name.textContent = assignee;
-        const count = document.createElement('span'); count.className = 'shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800'; count.textContent = number(assignedTickets.length) + ' Pending ▾'; count.title = 'Click to view these pending tickets';
-        summary.append(name, count);
-        const list = document.createElement('ul'); list.className = 'divide-y divide-slate-200 border-t border-slate-200 bg-white';
-        assignedTickets.forEach((ticket) => {
-          const item = document.createElement('li'); item.className = 'flex items-start justify-between gap-3 p-3';
-          const info = document.createElement('div'); info.className = 'min-w-0';
-          const employee = document.createElement('p'); employee.className = 'truncate text-sm font-semibold text-slate-800'; employee.textContent = ticket.employee?.Name || '—';
-          const created = new Date(ticket.created_at);
-          const createdLabel = Number.isNaN(created.getTime()) ? '—' : dateFmt.format(created);
-          const problem = document.createElement('p'); problem.className = 'mt-0.5 line-clamp-2 text-xs text-slate-500'; problem.textContent = (ticket.ticket_number || '') + ' · ' + createdLabel + ' · ' + (ticket.problem || 'No description');
-          const creator = document.createElement('p'); creator.className = 'mt-0.5 truncate text-xs text-slate-500'; creator.textContent = 'Created by: ' + (ticket.created_by || 'Not recorded');
-          info.append(employee, problem, creator);
-          const button = document.createElement('button'); button.type = 'button'; button.className = 'shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60'; button.textContent = 'Done করুন';
-          button.addEventListener('click', () => markDone(ticket, button));
-          item.append(info, button); list.append(item);
-        });
-        card.append(summary, list);
-        return card;
-      }));
-      $('workloadTotal').textContent = number(pendingTickets.length) + ' Pending';
-      $('workloadEmpty').classList.toggle('hidden', pendingTickets.length > 0);
-    }
-
-    function render() {
-      const query = search.value.trim().toLocaleLowerCase();
-      const status = filter.value;
-      const visible = tickets.filter((ticket) => {
-        const employee = ticket.employee || {};
-        const matchesStatus = !status || ticket.status === status;
-        const haystack = [ticket.ticket_number, employee.Name, employee.EmployeeID, employee.Department, ticket.problem, ticket.priority, ticket.asset_tag, ticket.assigned_to, ticket.created_by]
-          .filter(Boolean).join(' ').toLocaleLowerCase();
-        return matchesStatus && (!query || haystack.includes(query));
-      });
-      rows.replaceChildren();
-      for (const ticket of visible) {
-        const employee = ticket.employee || {};
-        const row = document.createElement('tr');
-        row.className = 'hover:bg-slate-50';
-        const ticketCell = cell(ticket.ticket_number, 'whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-blue-700');
-        const employeeCell = document.createElement('td');
-        employeeCell.className = 'px-4 py-3';
-        const name = document.createElement('p');
-        name.className = 'font-semibold text-slate-800';
-        name.textContent = employee.Name || '—';
-        const id = document.createElement('p');
-        id.className = 'mt-0.5 text-xs text-slate-500';
-        id.textContent = employee.EmployeeID ? 'ID: ' + employee.EmployeeID : '';
-        employeeCell.append(name, id);
-        const problemCell = cell(ticket.problem, 'max-w-[320px] whitespace-pre-wrap break-words px-4 py-3 text-slate-600');
-        const assetCell = cell(ticket.asset_tag || '—', 'px-4 py-3 font-mono text-xs text-slate-600');
-        const created = new Date(ticket.created_at);
-        const date = Number.isNaN(created.getTime()) ? '—' : dateFmt.format(created);
-        const priorityCell = document.createElement('td');
-        priorityCell.className = 'min-w-[150px] px-4 py-3';
-        const prioritySelect = document.createElement('select');
-        prioritySelect.setAttribute('aria-label', (employee.Name || ticket.ticket_number || 'Ticket') + ' priority');
-        prioritySelect.className = 'priority-select priority-' + (ticket.priority || 'medium');
-        prioritySelect.disabled = !!ticket.sla_paused;
-        if (ticket.sla_paused) prioritySelect.title = 'Resume SLA before changing priority';
-        [['urgent', 'Urgent'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']].forEach(([value, label]) => {
-          const option = document.createElement('option'); option.value = value; option.textContent = label; prioritySelect.append(option);
-        });
-        prioritySelect.value = ticket.priority || 'medium';
-        prioritySelect.addEventListener('change', () => savePriority(ticket, prioritySelect));
-        const dueAt = new Date(ticket.sla_due_at || (created.getTime() + 24 * 60 * 60 * 1000));
-        const dueLabel = document.createElement('p');
-        dueLabel.className = 'mt-1 text-xs font-medium';
-        if (ticket.status === 'done') {
-          dueLabel.classList.add('text-emerald-700'); dueLabel.textContent = 'Resolved';
-        } else if (ticket.sla_paused) {
-          dueLabel.classList.add('text-slate-500'); dueLabel.textContent = 'SLA paused · waiting';
-        } else if (!Number.isNaN(dueAt.getTime()) && dueAt.getTime() < Date.now()) {
-          dueLabel.classList.add('text-rose-700'); dueLabel.textContent = 'Overdue · ' + dateFmt.format(dueAt);
-        } else if (!Number.isNaN(dueAt.getTime()) && dueAt.getTime() < Date.now() + 4 * 60 * 60 * 1000) {
-          dueLabel.classList.add('text-orange-700'); dueLabel.textContent = 'Due soon · ' + dateFmt.format(dueAt);
-        } else {
-          dueLabel.classList.add('text-slate-500'); dueLabel.textContent = Number.isNaN(dueAt.getTime()) ? 'SLA not set' : 'Due · ' + dateFmt.format(dueAt);
-        }
-        priorityCell.append(prioritySelect, dueLabel);
-        if (ticket.status !== 'done') {
-          const pauseButton = document.createElement('button');
-          pauseButton.type = 'button';
-          pauseButton.className = 'mt-1 rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50';
-          pauseButton.textContent = ticket.sla_paused ? 'Resume SLA' : 'Pause · waiting';
-          pauseButton.title = ticket.sla_paused ? 'Resume response target countdown' : 'Pause while waiting for the requester';
-          pauseButton.addEventListener('click', () => toggleTicketSLA(ticket, pauseButton));
-          priorityCell.append(pauseButton);
-        }
-        const statusCell = document.createElement('td');
-        statusCell.className = 'px-4 py-3';
-        const done = ticket.status === 'done';
-        const statusSelect = document.createElement('select');
-        statusSelect.setAttribute('aria-label', (employee.Name || ticket.ticket_number || 'Ticket') + ' status');
-        statusSelect.className = 'task-status-select status-' + (ticket.status || 'pending');
-        [['pending', 'Pending'], ['in_progress', 'In progress'], ['done', 'Done']].forEach(([value, label]) => {
-          const option = document.createElement('option'); option.value = value; option.textContent = label; statusSelect.append(option);
-        });
-        statusSelect.value = ticket.status || 'pending';
-        statusSelect.addEventListener('change', () => saveTicketStatus(ticket, statusSelect));
-        statusCell.append(statusSelect);
-        const actionCell = document.createElement('td');
-        actionCell.className = 'px-4 py-3 text-right';
-        if (!done) {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60';
-          button.textContent = 'Done করুন';
-          button.addEventListener('click', () => markDone(ticket, button));
-          actionCell.append(button);
-        }
-        const historyButton = document.createElement('button');
-        historyButton.type = 'button';
-        historyButton.className = 'mt-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-50';
-        historyButton.textContent = 'History';
-        historyButton.dataset.workActivity = 'ticket';
-        historyButton.dataset.workId = String(ticket.id);
-        historyButton.dataset.workTitle = ticket.ticket_number || 'Ticket history';
-        actionCell.append(historyButton);
-        const assigneeCell = document.createElement('td');
-        assigneeCell.className = 'px-4 py-3';
-        const assignment = document.createElement('div');
-        assignment.className = 'ticket-assignee-editor flex min-w-0 flex-col items-stretch gap-2';
-        const assigneeName = document.createElement('span');
-        assigneeName.className = 'ticket-assignee-name block min-w-0 break-words text-xs font-semibold text-slate-700';
-        assigneeName.textContent = ticket.assigned_to || 'Unassigned';
-        assigneeName.hidden = !ticket.assigned_to;
-        const assigneeInput = document.createElement('select');
-        const assignees = ['Rupok Kumar Roy', 'Towhedul Islam', 'Md. Imam Hossan Chowdhury', 'Muhammad Fokhrul Hasan', 'Md. Tanvir Ahamed Sarkar', 'Md. Fahad Hossen', 'Mabubul Alam Patwary'];
-        const unassignedOption = document.createElement('option');
-        unassignedOption.value = '';
-        unassignedOption.textContent = 'Unassigned';
-        assigneeInput.append(unassignedOption);
-        if (ticket.assigned_to && !assignees.includes(ticket.assigned_to)) assignees.unshift(ticket.assigned_to);
-        assignees.forEach((person) => {
-          const option = document.createElement('option');
-          option.value = person;
-          option.textContent = person;
-          assigneeInput.append(option);
-        });
-        assigneeInput.value = ticket.assigned_to || '';
-        assigneeInput.placeholder = 'নাম লিখুন';
-        assigneeInput.setAttribute('aria-label', (employee.Name || 'Ticket') + ' assignee');
-        assigneeInput.className = 'min-w-0 w-full shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200';
-        const assignButton = document.createElement('button');
-        assignButton.type = 'button';
-        assignButton.className = 'shrink-0 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60';
-        assignButton.textContent = ticket.assigned_to ? 'Update' : 'Assign';
-        assignButton.addEventListener('click', () => saveAssignment(ticket, assigneeInput.value, assignButton));
-        assigneeInput.addEventListener('change', () => {
-          assigneeName.textContent = assigneeInput.value || 'Unassigned';
-          assigneeName.hidden = !assigneeInput.value;
-        });
-        assignment.append(assigneeName, assigneeInput, assignButton);
-        if (ticket.assigned_to) {
-          const clearButton = document.createElement('button');
-          clearButton.type = 'button';
-          clearButton.className = 'mt-1 rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800';
-          clearButton.textContent = 'Clear assignment';
-          clearButton.addEventListener('click', () => saveAssignment(ticket, '', clearButton));
-          assigneeCell.append(assignment, clearButton);
-        } else {
-          assigneeCell.append(assignment);
-        }
-        const creatorCell = cell(ticket.created_by || 'Not recorded', 'px-4 py-3 text-slate-600');
-        row.append(ticketCell, employeeCell, cell(employee.Department), problemCell, assetCell, priorityCell, assigneeCell, creatorCell, cell(date), statusCell, actionCell);
-        const ticketColumnLabels = [...document.querySelectorAll('#ticketAdminTable thead th')].map((header) => header.textContent.trim());
-        row.querySelectorAll('td').forEach((column, index) => { column.dataset.label = ticketColumnLabels[index] || ''; });
-        rows.append(row);
-      }
-      $('emptyState').classList.toggle('hidden', visible.length !== 0);
-      const dateScope = dayFilter.value ? ` · ${dayFilter.value} তারিখের` : ' · সব তারিখ';
-      const first = ticketTotal === 0 ? 0 : ticketPage * pageSize + 1;
-      const last = Math.min(ticketPage * pageSize + visible.length, ticketTotal);
-      $('listSummary').textContent = `${number(first)}–${number(last)} / ${number(ticketTotal)} tickets${dateScope}`;
-      $('ticketPageSummary').textContent = `Page ${number(ticketPage + 1)} of ${number(Math.max(1, Math.ceil(ticketTotal / pageSize)))}`;
-      $('ticketPrevPage').disabled = ticketPage === 0;
-      $('ticketNextPage').disabled = (ticketPage + 1) * pageSize >= ticketTotal;
-      window.dispatchEvent(new CustomEvent('workspace:data', { detail: { type: 'ticket', items: visible } }));
-    }
-
-    async function loadTickets() {
-      const sequence = ++requestSequence;
-      window.dispatchEvent(new CustomEvent('workspace:loading', { detail: { type: 'ticket', loading: true } }));
-      refresh.disabled = true;
-      refresh.textContent = 'লোড হচ্ছে…';
-      $('ticketPrevPage').disabled = true;
-      $('ticketNextPage').disabled = true;
-      $('errorBox').classList.add('hidden');
-      try {
-        const pageParams = new URLSearchParams({ limit: String(pageSize), offset: String(ticketPage * pageSize) });
-        if (filter.value) pageParams.set('status', filter.value);
-        if (search.value.trim()) pageParams.set('q', search.value.trim());
-        const [all, pending, inProgress, done, page] = await Promise.all([
-          getJSON('/api/tickets?limit=1' + ticketDayQuery()),
-          getJSON('/api/tickets?status=pending&limit=500' + ticketDayQuery()),
-          getJSON('/api/tickets?status=in_progress&limit=500' + ticketDayQuery()),
-          getJSON('/api/tickets?status=done&limit=1' + ticketDayQuery()),
-          getJSON('/api/tickets?' + pageParams.toString() + ticketDayQuery()),
-        ]);
-        if (sequence !== requestSequence) return;
-        const failure = [all, pending, inProgress, done, page].find((result) => !result.ok);
-        if (failure) {
-          $('errorBox').textContent = failure.status === 401
-            ? 'Admin panel দেখতে login করুন।'
-            : (failure.data.error || 'টিকিট তালিকা আনা যায়নি।');
-          $('errorBox').classList.remove('hidden');
-          tickets = []; ticketTotal = 0;
-          render();
-          return;
-        }
-        const pageTotal = Number(page.data.total) || 0;
-        if (ticketPage > 0 && ticketPage * pageSize >= pageTotal) {
-          ticketPage = Math.max(0, Math.ceil(pageTotal / pageSize) - 1);
-          return loadTickets();
-        }
-        tickets = Array.isArray(page.data.tickets) ? page.data.tickets : [];
-        ticketTotal = pageTotal;
-        const pendingTickets = Array.isArray(pending.data.tickets) ? pending.data.tickets : [];
-        const inProgressTickets = Array.isArray(inProgress.data.tickets) ? inProgress.data.tickets : [];
-        $('totalCount').textContent = number(all.data.total ?? tickets.length);
-        $('pendingCount').textContent = number(pending.data.total ?? 0);
-        $('inProgressCount').textContent = number(inProgress.data.total ?? 0);
-        $('doneCount').textContent = number(done.data.total ?? 0);
-        const now = Date.now();
-        const openSLAs = [...pendingTickets, ...inProgressTickets].map((ticket) => new Date(ticket.sla_due_at || (new Date(ticket.created_at).getTime() + 24 * 60 * 60 * 1000)).getTime());
-        $('slaOverdueCount').textContent = number(openSLAs.filter((due) => Number.isFinite(due) && due < now).length);
-        $('slaDueSoonCount').textContent = number(openSLAs.filter((due) => Number.isFinite(due) && due >= now && due < now + 4 * 60 * 60 * 1000).length);
-        renderAssigneeWorkload(pendingTickets);
-        render();
-      } catch (_) {
-        if (sequence !== requestSequence) return;
-        $('errorBox').textContent = 'সার্ভারে সংযোগ করা যায়নি। সার্ভার চালু আছে কিনা দেখুন।';
-        $('errorBox').classList.remove('hidden');
-      } finally {
-        if (sequence === requestSequence) {
-          window.dispatchEvent(new CustomEvent('workspace:loading', { detail: { type: 'ticket', loading: false } }));
-          refresh.disabled = false;
-          refresh.textContent = '↻ Refresh';
-        }
-      }
-    }
-
-    async function exportTicketsCSV() {
-      const params = new URLSearchParams();
-      if (filter.value) params.set('status', filter.value);
-      if (search.value.trim()) params.set('q', search.value.trim());
-      if (dayFilter.value) {
-        const start = new Date(`${dayFilter.value}T00:00:00+06:00`);
-        const until = new Date(start.getTime() + 24 * 60 * 60 * 1000);
-        params.set('from', start.toISOString());
-        params.set('until', until.toISOString());
-      }
-      exportButton.disabled = true;
-      exportButton.textContent = 'Preparing…';
-      $('errorBox').classList.add('hidden');
-      try {
-        const response = await fetch('/api/tickets/export.csv?' + params.toString(), { cache: 'no-store' });
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || 'Ticket export failed.');
-        }
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        const disposition = response.headers.get('Content-Disposition') || '';
-        const filename = disposition.match(/filename="([^"]+)"/);
-        link.href = url;
-        link.download = filename ? filename[1] : 'tickets-export.csv';
-        document.body.append(link); link.click(); link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } catch (error) {
-        $('errorBox').textContent = error.message || 'Ticket export failed.';
-        $('errorBox').classList.remove('hidden');
-      } finally {
-        exportButton.disabled = false;
-        exportButton.textContent = 'Export CSV';
-      }
-    }
-
-    async function markDone(ticket, button) {
-      button.disabled = true;
-      button.textContent = 'আপডেট হচ্ছে…';
-      try {
-        const result = await getJSON('/api/tickets/' + encodeURIComponent(ticket.id) + '/done', { method: 'POST' });
-        if (!result.ok) throw new Error(result.data.error || 'টিকিট আপডেট করা যায়নি।');
-        window.dispatchEvent(new Event('work-notifications:refresh'));
-        await loadTickets();
-      } catch (error) {
-        button.disabled = false;
-        button.textContent = 'আবার চেষ্টা';
-        $('errorBox').textContent = error.message;
-        $('errorBox').classList.remove('hidden');
-      }
-    }
-
-    async function saveAssignment(ticket, assignee, button) {
-      button.disabled = true;
-      const originalText = button.textContent;
-      button.textContent = 'Saving…';
-      try {
-        const result = await getJSON('/api/tickets/' + encodeURIComponent(ticket.id) + '/assignee', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ assignee: assignee })
-        });
-        if (!result.ok) throw new Error(result.data.error || 'Assignee update failed.');
-        window.dispatchEvent(new Event('work-notifications:refresh'));
-        await loadTickets();
-      } catch (error) {
-        button.disabled = false;
-        button.textContent = originalText;
-        $('errorBox').textContent = error.message;
-        $('errorBox').classList.remove('hidden');
-      }
-    }
-
-    async function savePriority(ticket, select) {
-      const selected = select.value;
-      select.disabled = true;
-      try {
-        const result = await getJSON('/api/tickets/' + encodeURIComponent(ticket.id) + '/priority', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ priority: selected })
-        });
-        if (!result.ok) throw new Error(result.data.error || 'Priority update failed.');
-        await loadTickets();
-      } catch (error) {
-        select.disabled = false;
-        $('errorBox').textContent = error.message;
-        $('errorBox').classList.remove('hidden');
-      }
-    }
-
-    async function toggleTicketSLA(ticket, button) {
-      button.disabled = true;
-      try {
-        const result = await getJSON('/api/tickets/' + encodeURIComponent(ticket.id) + '/sla', {
-          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ paused: !ticket.sla_paused })
-        });
-        if (!result.ok) throw new Error(result.data.error || 'SLA timer update failed.');
-        await loadTickets();
-      } catch (error) {
-        button.disabled = false;
-        $('errorBox').textContent = error.message;
-        $('errorBox').classList.remove('hidden');
-      }
-    }
-
-    async function saveTicketStatus(ticket, select) {
-      const selected = select.value;
-      select.disabled = true;
-      try {
-        const result = await getJSON('/api/tickets/' + encodeURIComponent(ticket.id) + '/status', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: selected })
-        });
-        if (!result.ok) throw new Error(result.data.error || 'Status update failed.');
-        window.dispatchEvent(new Event('work-notifications:refresh'));
-        await loadTickets();
-      } catch (error) {
-        select.disabled = false;
-        select.value = ticket.status || 'pending';
-        $('errorBox').textContent = error.message;
-        $('errorBox').classList.remove('hidden');
-      }
-    }
-
-    filter.addEventListener('change', () => { ticketPage = 0; loadTickets(); });
-    search.addEventListener('input', () => {
-      clearTimeout(ticketSearchTimer);
-      ticketSearchTimer = setTimeout(() => { ticketPage = 0; loadTickets(); }, 250);
-    });
-    dayFilter.addEventListener('change', () => {
-      const today = todayInDhaka();
-      if (!dayFilter.value || dayFilter.value > today) dayFilter.value = today;
-      syncTicketDateControls();
-      ticketPage = 0;
-      loadTickets();
-    });
-    $('ticketPrevDay').addEventListener('click', () => setTicketDay(shiftCalendarDay(dayFilter.value || todayInDhaka(), -1)));
-    $('ticketNextDay').addEventListener('click', () => {
-      const nextDay = shiftCalendarDay(dayFilter.value || todayInDhaka(), 1);
-      if (nextDay <= todayInDhaka()) setTicketDay(nextDay);
-    });
-    dateScopeToggle.addEventListener('click', () => setTicketDay(todayInDhaka()));
-    refresh.addEventListener('click', loadTickets);
-    exportButton.addEventListener('click', exportTicketsCSV);
-    $('ticketPrevPage').addEventListener('click', () => { if (ticketPage > 0) { ticketPage--; loadTickets(); } });
-    $('ticketNextPage').addEventListener('click', () => { if ((ticketPage + 1) * pageSize < ticketTotal) { ticketPage++; loadTickets(); } });
-    const initialParams = new URLSearchParams(location.search);
-    const requestedDay = initialParams.get('day');
-    const requestedQuery = initialParams.get('q');
-    dayFilter.value = requestedDay && /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && requestedDay <= todayInDhaka() ? requestedDay : requestedQuery ? '' : todayInDhaka();
-    if (requestedQuery) search.value = requestedQuery;
-    syncTicketDateControls();
-    loadTickets();
-  })();
-  </script>
-  <script src="/theme.js?v=20261217-password-log1"></script>
-  <script src="/notifications.js?v=20261215-sticky-work-alerts2"></script>
-  <script src="/work-activity.js?v=activity-step3"></script>
-  <script src="/admin-enhancements.js?v=20261129-workspace-v1"></script>
+  <script src="/team-directory.js?v=20261222-directory2"></script>
+  <script src="/ticket-admin.js?v=20261222-directory2"></script>
+  <script src="/theme.js?v=20261223-uxfinal1"></script>
+  <script src="/notifications.js?v=20261222-english-dates1"></script>
+  <script src="/work-activity.js?v=20261222-english-dates1"></script>
+  <script src="/admin-enhancements.js?v=20261223-uxfinal1"></script>
 </body>
 </html>

@@ -49,15 +49,25 @@
 
     <section id="taskAdminSurface" class="mt-6 overflow-hidden rounded-2xl border border-violet-200 bg-white shadow-sm" aria-labelledby="taskQueueTitle">
       <div class="flex flex-col gap-3 border-b border-violet-100 bg-violet-50/70 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-        <div><p class="text-xs font-extrabold uppercase tracking-wider text-violet-700">TASK WORKSPACE</p><h2 id="taskQueueTitle" class="mt-1 text-xl font-bold text-slate-900">Manage tasks</h2><p id="taskSummary" class="text-sm text-slate-500">Loading tasks…</p></div>
-        <div class="flex flex-col gap-2 sm:flex-row">
+        <div><p class="text-xs font-extrabold uppercase tracking-wider text-violet-700">TASK WORKSPACE</p><h2 id="taskQueueTitle" class="mt-1 text-xl font-bold text-slate-900">Manage tasks</h2><p id="taskSummary" class="text-sm text-slate-500">Loading tasks…</p><p class="mt-1 text-xs text-slate-500">Pending: waiting · In progress: being worked on · Done: completed</p></div>
+        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+          <details class="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2">
+            <summary class="cursor-pointer text-sm font-semibold text-slate-700">Date range and presets</summary>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
           <div class="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1" role="group" aria-label="Choose task date">
             <button id="taskPrevDay" type="button" title="Previous day" aria-label="Previous day" class="rounded-lg px-2.5 py-2 text-sm font-bold text-slate-700 hover:bg-white">‹</button>
             <label class="sr-only" for="taskDayFilter">Show tasks created on this day</label>
             <input id="taskDayFilter" type="date" title="Choose a task date" class="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm" />
             <button id="taskNextDay" type="button" title="Next day" aria-label="Next day" class="rounded-lg px-2.5 py-2 text-sm font-bold text-slate-700 hover:bg-white">›</button>
             <button id="taskToday" type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" aria-label="Return to today">Today</button>
+            <button id="taskAllDates" type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" aria-label="Show tasks from all dates">All dates</button>
           </div>
+          <label class="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">Year <input id="taskYearFilter" type="number" min="1900" placeholder="All years" class="w-24 min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-800" /></label>
+          <label class="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">Month (1-12) <input id="taskMonthFilter" type="number" min="1" max="12" placeholder="All" class="w-16 min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-800" /></label>
+          <label class="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">Period <select id="taskPeriodFilter" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800"><option value="">All dates</option><option value="30">Last 1 month (30 days)</option><option value="15">Last 15 days</option><option value="7">Last 1 week (7 days)</option><option value="3">Last 3 days</option><option value="custom">Custom days</option></select></label>
+          <label id="taskCustomDaysWrap" class="hidden flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">Days <input id="taskDaysFilter" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="e.g. 10" class="w-20 min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-800" /></label>
+            </div>
+          </details>
           <label class="sr-only" for="taskSearch">Search tasks</label><input id="taskSearch" type="search" placeholder="Search details, Given by, owner…" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
           <label class="sr-only" for="taskStatusFilter">Filter tasks by status</label><select id="taskStatusFilter" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"><option value="">All statuses</option><option value="pending">Pending</option><option value="in_progress">In progress</option><option value="done">Done</option></select>
           <button id="taskAdminClearFilters" type="button" class="hidden rounded-xl border border-violet-200 bg-white px-3 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50">Clear filters</button>
@@ -78,262 +88,11 @@
       <p id="taskEmpty" class="hidden px-4 py-10 text-center text-sm text-slate-400">No tasks match this filter.</p>
     </section>
   </main>
-  <script>
-  (() => {
-    'use strict';
-    const $ = (id) => document.getElementById(id);
-    const number = (value) => new Intl.NumberFormat('en').format(value);
-    const taskOwners = ['Rupok Kumar Roy', 'Towhedul Islam', 'Md. Imam Hossan Chowdhury', 'Muhammad Fokhrul Hasan', 'Md. Tanvir Ahamed Sarkar', 'Md. Fahad Hossen', 'Mabubul Alam Patwary'];
-    const taskAssignees = [...taskOwners, 'IT Team'];
-    const taskPageSize = 50;
-    const taskDayFilter = $('taskDayFilter');
-    function todayInDhaka() {
-      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
-    }
-    function shiftCalendarDay(day, amount) {
-      const [year, month, date] = day.split('-').map(Number);
-      return new Date(Date.UTC(year, month - 1, date + amount)).toISOString().slice(0, 10);
-    }
-    function taskDateBounds() {
-      if (!taskDayFilter.value && $('taskSearch').value.trim()) return {};
-      const day = taskDayFilter.value || todayInDhaka();
-      const start = new Date(`${day}T00:00:00+06:00`);
-      const until = new Date(start.getTime() + 24 * 60 * 60 * 1000);
-      return { from: start.toISOString(), until: until.toISOString() };
-    }
-    function syncTaskDateControls() {
-      const today = todayInDhaka();
-      taskDayFilter.max = today;
-      $('taskPrevDay').disabled = !taskDayFilter.value;
-      $('taskNextDay').disabled = !taskDayFilter.value || taskDayFilter.value >= today;
-    }
-    function setTaskDay(day) {
-      const today = todayInDhaka();
-      taskDayFilter.value = day > today ? today : day;
-      syncTaskDateControls();
-      taskPage = 0;
-      loadTasks();
-    }
-    function taskDisplayFields(task) {
-      let createdBy = String(task.created_by || '').trim() || 'Not recorded';
-      let description = String(task.description || '').trim();
-      const knownCreator = [...taskOwners].sort((a, b) => b.length - a.length).find((name) => createdBy.toLocaleLowerCase().startsWith(name.toLocaleLowerCase()) && !/[\p{L}\p{N}]/u.test(createdBy.slice(name.length, name.length + 1)));
-      if (knownCreator && createdBy.length > knownCreator.length) {
-        let extra = createdBy.slice(knownCreator.length).trim().replace(/^['".,:;\s-]+/, '');
-        extra = extra.replace(/^(?:er|r|'s|’s|\u098f\u09b0)\s+/i, '').replace(/\b(?:assign(?:ed|ee|ing)?|assing)\b.*$/i, '').trim();
-        extra = extra.replace(/\b(?:assign|assing)(?:ed|ee|ing)?(?=[A-Z]).*$/, '').trim();
-        if (extra) description = [extra, description].filter(Boolean).join(' ');
-        createdBy = knownCreator;
-      } else {
-        const inline = createdBy.match(/^(.+?)(?:-er|\s+er|\s+r|'s|’s|[- ]\u098f\u09b0)\s*(.+)$/i);
-        if (inline) {
-          let extra = inline[2].trim().replace(/\b(?:assign(?:ed|ee|ing)?|assing)\b.*$/i, '').trim();
-          if (inline[1].trim() && extra) {
-            createdBy = inline[1].trim();
-            description = [extra, description].filter(Boolean).join(' ');
-          }
-        }
-      }
-      return { createdBy, description };
-    }
-    let tasks = [];
-    let taskTotal = 0;
-    let taskPage = 0;
-    let taskSearchTimer = 0;
-
-    async function getJSON(path, options) {
-      const response = await fetch(path, { cache: 'no-store', ...(options || {}) });
-      let data = {};
-      try { data = await response.json(); } catch (_) {}
-      return { ok: response.ok, data };
-    }
-
-    function updateCounts(counts) {
-      $('allCount').textContent = number(counts.all);
-      $('pendingCount').textContent = number(counts.pending);
-      $('progressCount').textContent = number(counts.in_progress);
-      $('doneCount').textContent = number(counts.done);
-    }
-
-    function renderTasks() {
-      const query = $('taskSearch').value.trim().toLocaleLowerCase();
-      const status = $('taskStatusFilter').value;
-      const visible = tasks.filter((task) => {
-        const taskID = String(task.id);
-        const taskNumber = 'tsk-' + taskID.padStart(6, '0');
-        const haystack = [task.title, task.description, task.created_by, task.assigned_to, taskID, 'tsk-' + taskID, taskNumber].filter(Boolean).join(' ').toLocaleLowerCase();
-        return (!query || haystack.includes(query)) && (!status || task.status === status);
-      });
-      const first = taskTotal === 0 ? 0 : taskPage * taskPageSize + 1;
-      const last = Math.min(taskPage * taskPageSize + visible.length, taskTotal);
-      $('taskSummary').textContent = `${number(first)}–${number(last)} / ${number(taskTotal)} tasks`;
-      $('taskPageSummary').textContent = `Page ${number(taskPage + 1)} of ${number(Math.max(1, Math.ceil(taskTotal / taskPageSize)))}`;
-      $('taskSummary').textContent += taskDayFilter.value ? ` · Created ${taskDayFilter.value}` : ' · All dates';
-      $('taskPrevPage').disabled = taskPage === 0;
-      $('taskNextPage').disabled = (taskPage + 1) * taskPageSize >= taskTotal;
-      $('taskRows').replaceChildren(...visible.map((task) => {
-        const display = taskDisplayFields(task);
-        const row = document.createElement('tr');
-        const details = document.createElement('td'); details.className = 'max-w-2xl px-4 py-3 align-top';
-        const problemBox = document.createElement('div'); problemBox.className = 'task-problem-box task-admin-problem-box';
-        const problemLabel = document.createElement('span'); problemLabel.className = 'task-problem-label'; problemLabel.textContent = 'PROBLEM / TASK DETAILS';
-        const problemText = document.createElement('p'); problemText.className = 'task-admin-problem-text'; problemText.textContent = display.description || 'No details';
-        const metadata = document.createElement('div'); metadata.className = 'mt-2 flex flex-wrap gap-2';
-        const priorityTag = document.createElement('span'); priorityTag.className = 'workspace-meta-chip'; priorityTag.dataset.workspaceMeta = 'priority'; priorityTag.textContent = 'Priority · ' + (task.priority || 'medium');
-        const dueTag = document.createElement('span'); dueTag.className = 'workspace-meta-chip'; dueTag.dataset.workspaceMeta = 'due';
-        const dueDate = task.due_date ? new Date(task.due_date + 'T00:00:00') : null;
-        const isOverdue = dueDate && !Number.isNaN(dueDate.getTime()) && dueDate < new Date(new Date().toDateString()) && task.status !== 'done';
-        dueTag.classList.toggle('workspace-meta-overdue', Boolean(isOverdue));
-        dueTag.textContent = 'Due · ' + (task.due_date || 'No due date') + (isOverdue ? ' · Overdue' : '');
-        metadata.append(priorityTag, dueTag);
-        problemBox.append(problemLabel, problemText, metadata); details.append(problemBox);
-        const givenByCell = document.createElement('td'); givenByCell.className = 'px-4 py-3 text-slate-700';
-        const givenBy = document.createElement('span'); givenBy.textContent = display.createdBy;
-        givenByCell.append(givenBy);
-        const ownerCell = document.createElement('td'); ownerCell.className = 'px-4 py-3';
-        const owner = document.createElement('select'); owner.className = 'max-w-56 rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs';
-        const names = [...taskAssignees];
-        if (task.assigned_to && !names.includes(task.assigned_to)) names.unshift(task.assigned_to);
-        names.forEach((name) => owner.append(new Option(name, name)));
-        owner.value = task.assigned_to || 'IT Team'; ownerCell.append(owner);
-        const statusCell = document.createElement('td'); statusCell.className = 'px-4 py-3';
-        const taskStatus = document.createElement('select'); taskStatus.className = 'rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs';
-        [['pending', 'Pending'], ['in_progress', 'In progress'], ['done', 'Done']].forEach(([value, label]) => taskStatus.append(new Option(label, value)));
-        taskStatus.value = task.status || 'pending'; statusCell.append(taskStatus);
-        const actionCell = document.createElement('td'); actionCell.className = 'px-4 py-3';
-        const actions = document.createElement('div'); actions.className = 'flex flex-wrap items-center gap-2';
-        const save = document.createElement('button'); save.type = 'button'; save.className = 'rounded-lg bg-violet-700 px-3 py-2 text-xs font-bold text-white hover:bg-violet-800'; save.textContent = 'Save';
-        save.addEventListener('click', async () => {
-          save.disabled = true; save.textContent = 'Saving…'; $('taskAdminError').classList.add('hidden');
-          try {
-            const changes = { description: display.description, assigned_to: owner.value, status: taskStatus.value };
-            const result = await getJSON('/api/tasks/' + encodeURIComponent(task.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) });
-            if (!result.ok) throw new Error(result.data.error || 'Task update failed.');
-            window.dispatchEvent(new Event('work-notifications:refresh'));
-            await loadTasks();
-          } catch (error) {
-            save.disabled = false; save.textContent = 'Retry'; $('taskAdminError').textContent = error.message || 'Task update failed.'; $('taskAdminError').classList.remove('hidden');
-          }
-        });
-        const history = document.createElement('button'); history.type = 'button'; history.className = 'rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-50'; history.textContent = 'History';
-        history.dataset.workActivity = 'task'; history.dataset.workId = String(task.id); history.dataset.workTitle = 'TSK-' + String(task.id).padStart(6, '0');
-        actions.append(save, history); actionCell.append(actions); row.append(details, givenByCell, ownerCell, statusCell, actionCell);
-        const taskColumnLabels = [...document.querySelectorAll('#taskAdminTable thead th')].map((header) => header.textContent.trim());
-        row.querySelectorAll('td').forEach((column, index) => { column.dataset.label = taskColumnLabels[index] || ''; });
-        return row;
-      }));
-      $('taskEmpty').classList.toggle('hidden', visible.length > 0);
-      const hasFilters = Boolean(query || status);
-      $('taskAdminClearFilters').classList.toggle('hidden', !hasFilters);
-      if (!visible.length) $('taskEmpty').textContent = hasFilters
-        ? 'No tasks match these filters. Clear filters or try another search.'
-        : 'No tasks have been created yet. Create one from the task board.';
-      window.dispatchEvent(new CustomEvent('workspace:data', { detail: { type: 'task', items: visible } }));
-    }
-
-    async function loadTasks() {
-      window.dispatchEvent(new CustomEvent('workspace:loading', { detail: { type: 'task', loading: true } }));
-      const button = $('taskAdminRefresh'); button.disabled = true; button.textContent = 'Loading…'; $('taskAdminError').classList.add('hidden');
-      $('taskPrevPage').disabled = true; $('taskNextPage').disabled = true;
-      try {
-        const dateBounds = taskDateBounds();
-        const params = new URLSearchParams({ limit: String(taskPageSize), offset: String(taskPage * taskPageSize), ...dateBounds });
-        if ($('taskStatusFilter').value) params.set('status', $('taskStatusFilter').value);
-        if ($('taskSearch').value.trim()) params.set('q', $('taskSearch').value.trim());
-        const statusURLs = ['pending', 'in_progress', 'done'].map((status) => {
-          const statusParams = new URLSearchParams({ status, limit: '1', ...dateBounds });
-          return getJSON('/api/tasks?' + statusParams.toString());
-        });
-        const overallParams = new URLSearchParams({ limit: '1', ...dateBounds });
-        const [result, ...counts] = await Promise.all([getJSON('/api/tasks?' + params.toString()), getJSON('/api/tasks?' + overallParams.toString()), ...statusURLs]);
-        if (!result.ok) throw new Error(result.data.error || 'Tasks could not be loaded.');
-        tasks = Array.isArray(result.data.tasks) ? result.data.tasks : [];
-        taskTotal = Number(result.data.total) || tasks.length;
-        if (taskPage > 0 && taskPage * taskPageSize >= taskTotal) {
-          taskPage = Math.max(0, Math.ceil(taskTotal / taskPageSize) - 1);
-          return loadTasks();
-        }
-        const overall = Number(counts[0].data.total) || 0;
-        updateCounts({ all: overall, pending: Number(counts[1].data.total) || 0, in_progress: Number(counts[2].data.total) || 0, done: Number(counts[3].data.total) || 0 });
-        renderTasks();
-      } catch (error) {
-        $('taskAdminError').textContent = error.message || 'Tasks could not be loaded.'; $('taskAdminError').classList.remove('hidden');
-      } finally {
-        window.dispatchEvent(new CustomEvent('workspace:loading', { detail: { type: 'task', loading: false } }));
-        button.disabled = false; button.textContent = '↻ Refresh';
-      }
-    }
-
-    $('taskSearch').addEventListener('input', () => {
-      clearTimeout(taskSearchTimer);
-      taskSearchTimer = setTimeout(() => { taskPage = 0; loadTasks(); }, 250);
-    });
-    $('taskStatusFilter').addEventListener('change', () => { taskPage = 0; loadTasks(); });
-    taskDayFilter.addEventListener('change', () => {
-      const today = todayInDhaka();
-      if (!taskDayFilter.value || taskDayFilter.value > today) taskDayFilter.value = today;
-      syncTaskDateControls();
-      taskPage = 0;
-      loadTasks();
-    });
-    $('taskPrevDay').addEventListener('click', () => setTaskDay(shiftCalendarDay(taskDayFilter.value || todayInDhaka(), -1)));
-    $('taskNextDay').addEventListener('click', () => {
-      const nextDay = shiftCalendarDay(taskDayFilter.value || todayInDhaka(), 1);
-      if (nextDay <= todayInDhaka()) setTaskDay(nextDay);
-    });
-    $('taskToday').addEventListener('click', () => setTaskDay(todayInDhaka()));
-    $('taskAdminClearFilters').addEventListener('click', () => {
-      $('taskSearch').value = '';
-      $('taskStatusFilter').value = '';
-      taskPage = 0; loadTasks();
-      $('taskSearch').focus();
-    });
-    $('taskAdminRefresh').addEventListener('click', loadTasks);
-    $('taskPrevPage').addEventListener('click', () => { if (taskPage > 0) { taskPage--; loadTasks(); } });
-    $('taskNextPage').addEventListener('click', () => { if ((taskPage + 1) * taskPageSize < taskTotal) { taskPage++; loadTasks(); } });
-    $('taskExportCSV').addEventListener('click', exportTasksCSV);
-    const initialParams = new URLSearchParams(location.search);
-    const requestedDay = initialParams.get('day');
-    const requestedQuery = initialParams.get('q');
-    taskDayFilter.value = requestedDay && /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && requestedDay <= todayInDhaka() ? requestedDay : requestedQuery ? '' : todayInDhaka();
-    if (requestedQuery) $('taskSearch').value = requestedQuery;
-    syncTaskDateControls();
-    loadTasks();
-
-    async function exportTasksCSV() {
-      const params = new URLSearchParams();
-      Object.entries(taskDateBounds()).forEach(([key, value]) => params.set(key, value));
-      if ($('taskStatusFilter').value) params.set('status', $('taskStatusFilter').value);
-      if ($('taskSearch').value.trim()) params.set('q', $('taskSearch').value.trim());
-      const button = $('taskExportCSV');
-      button.disabled = true; button.textContent = 'Preparing…';
-      $('taskAdminError').classList.add('hidden');
-      try {
-        const response = await fetch('/api/tasks/export.csv?' + params.toString(), { cache: 'no-store' });
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || 'Task export failed.');
-        }
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        const disposition = response.headers.get('Content-Disposition') || '';
-        const filename = disposition.match(/filename="([^"]+)"/);
-        link.href = url; link.download = filename ? filename[1] : 'tasks-export.csv';
-        document.body.append(link); link.click(); link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } catch (error) {
-        $('taskAdminError').textContent = error.message || 'Task export failed.';
-        $('taskAdminError').classList.remove('hidden');
-      } finally {
-        button.disabled = false; button.textContent = 'Export CSV';
-      }
-    }
-  })();
-  </script>
-  <script src="/theme.js?v=20261217-password-log1"></script>
-  <script src="/notifications.js?v=20261215-sticky-work-alerts2"></script>
-  <script src="/work-activity.js?v=activity-step3"></script>
-  <script src="/admin-enhancements.js?v=20261129-workspace-v1"></script>
+  <script src="/team-directory.js?v=20261222-directory2"></script>
+  <script src="/task-admin.js?v=20261222-directory2"></script>
+  <script src="/theme.js?v=20261223-uxfinal1"></script>
+  <script src="/notifications.js?v=20261222-english-dates1"></script>
+  <script src="/work-activity.js?v=20261222-english-dates1"></script>
+  <script src="/admin-enhancements.js?v=20261223-uxfinal1"></script>
 </body>
 </html>

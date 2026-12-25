@@ -39,14 +39,14 @@
   const root = document.createElement('div');
   root.id = 'deskNotifications';
   root.innerHTML = `
-    <section id="deskNotificationPanel" hidden aria-label="Notifications">
+    <section id="deskNotificationPanel" hidden role="region" aria-labelledby="deskNotificationTitle">
       <header class="desk-notice-head">
-        <div><strong style="display:block;font-size:14px">Work alerts</strong><span id="deskNotificationSummary" style="font-size:11px;color:#aab8ce">Loading…</span></div>
+        <div><strong id="deskNotificationTitle" style="display:block;font-size:14px">Work alerts</strong><span id="deskNotificationSummary" style="font-size:11px;color:#aab8ce">Loading…</span></div>
         <button id="deskMarkAllRead" class="desk-notice-action" type="button">Mark all read</button>
       </header>
       <div id="deskNotificationList" class="desk-notice-list" aria-live="polite"></div>
     </section>
-    <button id="deskNotificationButton" type="button" aria-label="Open notifications" aria-expanded="false" title="Work alerts">🔔<span id="deskNotificationBadge" hidden>0</span></button>
+    <button id="deskNotificationButton" type="button" aria-label="Open notifications" aria-controls="deskNotificationPanel" aria-expanded="false" title="Work alerts">🔔<span id="deskNotificationBadge" hidden>0</span></button>
   `;
   document.body.appendChild(root);
 
@@ -77,7 +77,7 @@
     list.innerHTML = items.map((item) => {
       const href = new URL(item.link || '/', location.origin);
       const safeHref = href.origin === location.origin ? href.pathname + href.search : '/';
-      const timestamp = item.created_at ? new Date(item.created_at).toLocaleString() : '';
+      const timestamp = item.created_at ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' }).format(new Date(item.created_at)) : '';
       const severity = item.severity === 'urgent' ? ' · OVERDUE' : '';
       const kind = String(item.kind || '');
       const needsReceipt = kind === 'inventory_laptop_receipt';

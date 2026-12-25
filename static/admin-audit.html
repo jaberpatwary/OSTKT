@@ -30,7 +30,7 @@
       <div id="auditList" class="mt-4 grid gap-2"></div>
     </section>
   </main>
-  <script src="/theme.js?v=20261217-password-log1"></script>
+  <script src="/theme.js?v=20261223-uxfinal1"></script>
   <script>
   (() => {
     const $ = (id) => document.getElementById(id);
@@ -44,7 +44,7 @@
         const events = data.events || [];
         $('auditSummary').textContent = `${events.length} recent change${events.length === 1 ? '' : 's'} · newest first`;
         $('auditList').innerHTML = events.map((event) => `<article class="audit-row grid gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-[190px_100px_1fr_90px] sm:items-center">
-          <div><p class="font-extrabold">${escapeHTML(event.username)} <span class="text-xs font-semibold uppercase text-slate-500">${escapeHTML(event.role)}</span></p><p class="text-xs text-slate-500">${new Date(event.created_at).toLocaleString()}</p></div>
+          <div><p class="font-extrabold">${escapeHTML(event.username)} <span class="text-xs font-semibold uppercase text-slate-500">${escapeHTML(event.role)}</span></p><p class="text-xs text-slate-500">${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' }).format(new Date(event.created_at))}</p></div>
           <span class="w-fit rounded-lg bg-indigo-100 px-2 py-1 text-xs font-extrabold text-indigo-800">${escapeHTML(event.action)}</span>
           <div class="min-w-0"><p class="break-all font-semibold">${escapeHTML(event.resource)}</p><p class="truncate text-xs text-slate-500" title="${escapeHTML(event.user_agent)}">${escapeHTML(event.ip_address)} · ${escapeHTML(event.user_agent)}</p></div>
           <span class="w-fit rounded-lg ${event.status_code >= 400 ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'} px-2 py-1 text-xs font-extrabold">HTTP ${Number(event.status_code)}</span>
@@ -54,6 +54,6 @@
     $('refreshAudit').addEventListener('click', loadAudit); $('limit').addEventListener('change', loadAudit); loadAudit();
   })();
   </script>
-  <script src="/notifications.js?v=20261215-sticky-work-alerts2"></script>
+  <script src="/notifications.js?v=20261222-english-dates1"></script>
 </body>
 </html>

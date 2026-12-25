@@ -4,18 +4,20 @@
   const taskMode = location.pathname.replace(/\/+$/, '') === '/admin/tasks';
   const kind = taskMode ? 'task' : 'ticket';
   const ids = taskMode
-    ? { tbody: 'taskRows', table: 'taskRows', search: 'taskSearch', status: 'taskStatusFilter', day: 'taskDayFilter', refresh: 'taskAdminRefresh', error: 'taskAdminError', paging: 'Task pages' }
-    : { tbody: 'ticketRows', table: 'ticketRows', search: 'searchInput', status: 'statusFilter', day: 'ticketDayFilter', refresh: 'refreshBtn', error: 'errorBox', paging: 'Ticket pages' };
+    ? { tbody: 'taskRows', table: 'taskRows', search: 'taskSearch', status: 'taskStatusFilter', day: 'taskDayFilter', year: 'taskYearFilter', month: 'taskMonthFilter', days: 'taskDaysFilter', period: 'taskPeriodFilter', refresh: 'taskAdminRefresh', error: 'taskAdminError', paging: 'Task pages' }
+    : { tbody: 'ticketRows', table: 'ticketRows', search: 'searchInput', status: 'statusFilter', day: 'ticketDayFilter', year: 'ticketYearFilter', month: 'ticketMonthFilter', days: 'ticketDaysFilter', period: 'ticketPeriodFilter', refresh: 'refreshBtn', error: 'errorBox', paging: 'Ticket pages' };
   const $ = (id) => document.getElementById(id);
   const bodyRows = $(ids.tbody);
   if (!bodyRows) return;
 
-  const assignees = ['Rupok Kumar Roy', 'Towhedul Islam', 'Md. Imam Hossan Chowdhury', 'Muhammad Fokhrul Hasan', 'Md. Tanvir Ahamed Sarkar', 'Md. Fahad Hossen', 'Mabubul Alam Patwary', 'IT Team'];
+  let assignees = [];
+  let currentUserRole = '';
+  let directoryReady = Promise.resolve();
   const statusOptions = [['pending', 'pending'], ['in_progress', 'inProgress'], ['done', 'done']];
   const language = {
     en: {
       searchAll:'Search all tickets and tasks', list:'List', kanban:'Kanban', selectPage:'Select page', clearPage:'Clear page', columns:'Columns',
-      contrast:'Contrast', language:'বাংলা', savedViews:'Saved views', chooseView:'Choose saved view…', nameView:'Name this view',
+      contrast:'Contrast', savedViews:'Saved views', chooseView:'Choose saved view…', nameView:'Name this view',
       saveView:'Save current view', remove:'Remove', selected:'selected', statusPrompt:'Set status…', applyStatus:'Apply status',
       assignPrompt:'Assign to…', applyAssignee:'Apply assignee', clearSelection:'Clear selection', pending:'Pending',
       inProgress:'In progress', done:'Done', searchTitle:'Search all work', searchSubtitle:'Search tickets and tasks across all dates.',
@@ -30,41 +32,15 @@
       noDate:'No due date', updatePrompt:'Apply this change to', items:'items?', updatedMessage:'Updated',
       itemsSelected:'items selected. Bulk changes apply only after you choose an action.',
       updatedBeforeFailure:'updated before the next item failed.', searchFailed:'Search failed. Try again.'
-    },
-    bn: {
-      searchAll:'সব টিকিট ও টাস্ক খুঁজুন', list:'তালিকা', kanban:'কানবান', selectPage:'পৃষ্ঠা নির্বাচন', clearPage:'পৃষ্ঠা বাতিল', columns:'কলাম',
-      contrast:'কনট্রাস্ট', language:'English', savedViews:'সংরক্ষিত ভিউ', chooseView:'ভিউ বেছে নিন…', nameView:'ভিউয়ের নাম',
-      saveView:'ভিউ সংরক্ষণ', remove:'মুছুন', selected:'নির্বাচিত', statusPrompt:'স্ট্যাটাস দিন…', applyStatus:'স্ট্যাটাস প্রয়োগ',
-      assignPrompt:'দায়িত্ব দিন…', applyAssignee:'দায়িত্ব প্রয়োগ', clearSelection:'নির্বাচন বাতিল', pending:'পেন্ডিং',
-      inProgress:'চলমান', done:'সম্পন্ন', searchTitle:'সব কাজ খুঁজুন', searchSubtitle:'আগের তারিখসহ সব টিকিট ও টাস্ক খুঁজুন।',
-      searchPlaceholder:'কর্মীর নাম, সমস্যা, টাস্ক বা ID…', searchInitial:'টিকিট ও টাস্ক খুঁজতে লিখুন। আগের তারিখও খোঁজা হবে।',
-      searchMinimum:'খুঁজতে অন্তত ২টি অক্ষর লিখুন।', searching:'টিকিট ও টাস্ক খোঁজা হচ্ছে…',
-      searchEmpty:'কোনো মিল পাওয়া যায়নি। কর্মীর নাম, সমস্যা, টাস্ক বা ID দিয়ে খুঁজুন।', details:'কাজের বিবরণ',
-      detailsSubtitle:'বর্তমান তথ্য ও দায়িত্ব', openTimeline:'কাজের ইতিহাস খুলুন', noPending:'এই ভিউতে পেন্ডিং কাজ নেই।',
-      noProgress:'এই ভিউতে চলমান কাজ নেই।', noDone:'এই ভিউতে সম্পন্ন কাজ নেই।', priority:'অগ্রাধিকার',
-      assignee:'দায়িত্বপ্রাপ্ত', givenBy:'প্রদানকারী', due:'শেষ তারিখ', sla:'SLA', taskDetails:'কাজের বিবরণ',
-      employee:'কর্মী', employeeId:'কর্মী ID', department:'বিভাগ', problem:'সমস্যা', assetTag:'অ্যাসেট ট্যাগ',
-      createdBy:'তৈরি করেছেন', created:'তৈরি', updated:'আপডেট', paused:'স্থগিত', overdue:'সময় পেরিয়েছে',
-      dueSoon:'শিগগির শেষ', resolved:'সমাধান হয়েছে', noDate:'তারিখ নেই', updatePrompt:'নির্বাচিত',
-      items:'টি আইটেমে পরিবর্তন করবেন?', updatedMessage:'আপডেট হয়েছে', itemsSelected:'টি আইটেম নির্বাচিত। পরিবর্তন করতে action বেছে নিন।',
-      updatedBeforeFailure:'টি আপডেট হয়েছে, এরপরের আইটেমে সমস্যা হয়েছে।', searchFailed:'খোঁজা যায়নি। আবার চেষ্টা করুন।'
     }
   };
   Object.assign(language.en, {
     detailsAction:'Details', history:'History', save:'Save', markDone:'Done',
     ticketAdmin:'Admin Panel', taskAdmin:'Task Admin Panel', ticketList:'Ticket list', taskList:'Manage tasks',
-    totalTickets:'Total tickets', totalTasks:'All tasks', pendingCount:'Pending', doneCount:'Completed',
+    totalTickets:'Total tickets', totalTasks:'All tasks', pendingCount:'Pending', doneCount:'Done',
     progressCount:'In progress', overdueCount:'SLA overdue', dueSoonCount:'Due in 4 hours', allStatuses:'All statuses'
   });
-  Object.assign(language.bn, {
-    detailsAction:'বিবরণ', history:'ইতিহাস', save:'সংরক্ষণ', markDone:'সম্পন্ন',
-    ticketAdmin:'টিকিট অ্যাডমিন প্যানেল', taskAdmin:'টাস্ক অ্যাডমিন প্যানেল', ticketList:'টিকিট তালিকা', taskList:'টাস্ক পরিচালনা',
-    totalTickets:'মোট টিকিট', totalTasks:'মোট টাস্ক', pendingCount:'পেন্ডিং', doneCount:'সম্পন্ন',
-    progressCount:'চলমান', overdueCount:'SLA সময় পেরিয়েছে', dueSoonCount:'৪ ঘণ্টার মধ্যে শেষ', allStatuses:'সব স্ট্যাটাস'
-  });
-  let locale = 'en';
-  try { locale = localStorage.getItem('ost-admin-locale') === 'bn' ? 'bn' : 'en'; } catch (_) {}
-  const t = (key) => language[locale][key] || language.en[key] || key;
+  const t = (key) => language.en[key] || key;
   const records = new Map();
   const selected = new Set();
   let activeView = 'list';
@@ -86,7 +62,7 @@
   function formatDate(value) {
     if (!value) return '—';
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? new Date(value + 'T00:00:00+06:00') : new Date(value);
-    return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'Asia/Dhaka' }).format(date);
+    return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Asia/Dhaka' }).format(date);
   }
   function localDay(value) {
     if (!value) return '';
@@ -142,9 +118,7 @@
   const smallerText = button('A−', '', 'Decrease text size');
   const largerText = button('A+', '', 'Increase text size');
   const contrastButton = button(t('contrast'), '', 'Toggle high contrast');
-  const languageButton = button(locale === 'en' ? 'বাংলা' : 'English', '', 'Switch between English and Bangla workspace controls');
-  languageButton.setAttribute('aria-label', 'Switch workspace language');
-  accessMenu.append(smallerText, largerText, contrastButton, languageButton);
+  accessMenu.append(smallerText, largerText, contrastButton);
   tools.append(accessMenu);
 
   const savedBar = node('div', 'workspace-saved-views');
@@ -174,12 +148,24 @@
   bulkOwner.setAttribute('aria-label', 'Assign selected items');
   bulkOwner.append(new Option(t('assignPrompt'), ''));
   if (!taskMode) bulkOwner.append(new Option('Unassigned', '__unassigned__'));
-  assignees.forEach((name) => bulkOwner.append(new Option(name, name)));
   const bulkOwnerButton = button(t('applyAssignee'));
   const clearSelectionButton = button(t('clearSelection'), 'workspace-clear');
   const bulkMessage = node('span', 'workspace-live');
   bulkMessage.id = 'workspaceBulkAnnouncement';
   bulkbar.append(selectedCount, bulkStatus, bulkStatusButton, bulkOwner, bulkOwnerButton, clearSelectionButton);
+  directoryReady = Promise.all([
+    window.serviceDeskDirectory?.user?.() || Promise.resolve(null),
+    window.serviceDeskDirectory?.assignees?.() || Promise.resolve([]),
+  ]).then(([user, names]) => {
+    currentUserRole = String(user?.role || '').toLowerCase();
+    assignees = Array.isArray(names) ? names : [];
+    const canAssign = currentUserRole === 'admin' || currentUserRole === 'manager';
+    bulkOwner.replaceChildren(new Option(t('assignPrompt'), ''));
+    if (!taskMode) bulkOwner.append(new Option('Unassigned', '__unassigned__'));
+    assignees.forEach((name) => bulkOwner.append(new Option(name, name)));
+    bulkOwner.hidden = !canAssign;
+    bulkOwnerButton.hidden = !canAssign;
+  });
 
   const board = node('div', 'workspace-view-root workspace-board');
   board.id = 'workspaceKanban';
@@ -229,13 +215,27 @@
     return {
       query: $(ids.search).value,
       status: $(ids.status).value,
-      day: $(ids.day).value
+      day: $(ids.day).value,
+      year: $(ids.year).value,
+      month: $(ids.month).value,
+      days: $(ids.days).value,
+      period: $(ids.period).value
     };
   }
   function triggerFilters(previous) {
     const changedDay = $(ids.day).value !== previous.day;
+    const changedYear = $(ids.year).value !== previous.year;
+    const changedMonth = $(ids.month).value !== previous.month;
+    const changedDays = $(ids.days).value !== previous.days;
+    const changedPeriod = $(ids.period).value !== previous.period;
     const changedStatus = $(ids.status).value !== previous.status;
-    if (changedDay) $(ids.day).dispatchEvent(new Event('change', { bubbles: true }));
+    if (changedDay && $(ids.day).value) $(ids.day).dispatchEvent(new Event('change', { bubbles: true }));
+    else if (changedDays && $(ids.days).value) $(ids.days).dispatchEvent(new Event('change', { bubbles: true }));
+    else if (changedYear) $(ids.year).dispatchEvent(new Event('change', { bubbles: true }));
+    else if (changedMonth) $(ids.month).dispatchEvent(new Event('change', { bubbles: true }));
+    else if (changedPeriod) $(ids.period).dispatchEvent(new Event('change', { bubbles: true }));
+    else if (changedDays) $(ids.days).dispatchEvent(new Event('change', { bubbles: true }));
+    else if (changedDay) $(ids.day).dispatchEvent(new Event('change', { bubbles: true }));
     else if (changedStatus) $(ids.status).dispatchEvent(new Event('change', { bubbles: true }));
     else $(ids.search).dispatchEvent(new Event('input', { bubbles: true }));
   }
@@ -260,7 +260,11 @@
     const previous = currentView();
     $(ids.search).value = view.query || '';
     $(ids.status).value = view.status || '';
-    $(ids.day).value = view.day || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
+    $(ids.day).value = view.day || '';
+    $(ids.year).value = view.year || '';
+    $(ids.month).value = view.month || '';
+    $(ids.days).value = view.days || '';
+    $(ids.period).value = view.period || '';
     triggerFilters(previous);
   });
   deleteViewButton.addEventListener('click', () => {
@@ -406,7 +410,7 @@
     meta.append(node('span', 'workspace-status-badge status-' + currentStatus, statusText(currentStatus)));
     const priority = String(record.priority || 'medium').toLowerCase();
     meta.append(node('span', 'workspace-priority-badge priority-' + priority, t('priority') + ': ' + priority));
-    meta.append(node('span', 'workspace-assignee-chip', t('assignee') + ': ' + (record.assigned_to || (taskMode ? 'IT Team' : 'Unassigned'))));
+    meta.append(node('span', 'workspace-assignee-chip', t('assignee') + ': ' + (record.assigned_to || 'Unassigned')));
     if (taskMode) {
       meta.append(node('span', '', t('givenBy') + ': ' + (record.created_by || 'Not recorded')));
       meta.append(node('span', '', t('due') + ': ' + (record.due_date || t('noDate'))));
@@ -479,8 +483,9 @@
       }
     });
   });
-  function enhanceRows(items) {
-    items.forEach((record) => records.set(String(record.id), record));
+  function enhanceRows(items, boardItems) {
+    records.clear();
+    [...items, ...boardItems].forEach((record) => records.set(String(record.id), record));
     const rows = [...bodyRows.children];
     rows.forEach((row, index) => {
       const record = items[index];
@@ -504,7 +509,7 @@
         item.textContent = t('due') + ' · ' + (record.due_date || t('noDate')) + (isOverdue(record) ? ' · ' + t('overdue') : '');
       });
     });
-    renderBoard(items);
+    renderBoard(boardItems);
     applyColumns();
     syncSelection();
   }
@@ -512,7 +517,9 @@
     if (event.detail?.type !== kind) return;
     tableViewport.classList.remove('workspace-loading');
     tableViewport.setAttribute('aria-busy', 'false');
-    enhanceRows(Array.isArray(event.detail.items) ? event.detail.items : []);
+    const items = Array.isArray(event.detail.items) ? event.detail.items : [];
+    const boardItems = Array.isArray(event.detail.boardItems) ? event.detail.boardItems : items;
+    enhanceRows(items, boardItems);
   });
   window.addEventListener('workspace:loading', (event) => {
     if (event.detail?.type !== kind) return;
@@ -544,6 +551,8 @@
     });
   }
   async function applyBulk(field) {
+    await directoryReady;
+    if (field === 'assignee' && currentUserRole !== 'admin' && currentUserRole !== 'manager') return;
     const value = field === 'status' ? bulkStatus.value : bulkOwner.value;
     if (!value || !selected.size) return;
     const idsToUpdate = [...selected];
@@ -648,7 +657,7 @@
       detailGrid.append(
         detailItem(t('taskDetails'), record.description || record.title, true),
         detailItem(t('givenBy'), record.created_by),
-        detailItem(t('assignee'), record.assigned_to || 'IT Team'),
+        detailItem(t('assignee'), record.assigned_to || 'Unassigned'),
         detailItem(t('priority'), record.priority),
         detailItem(t('due'), formatDate(record.due_date)),
         detailItem(t('created'), formatDate(record.created_at)),
@@ -822,8 +831,7 @@
   });
 
   function applyLocale() {
-    document.documentElement.lang = locale;
-    languageButton.textContent = t('language');
+    document.documentElement.lang = 'en';
     searchAll.querySelector('span').textContent = t('searchAll');
     listViewButton.textContent = t('list');
     boardViewButton.textContent = t('kanban');
@@ -847,27 +855,26 @@
     statuses.forEach((status) => { document.getElementById('workspaceLane-' + status.id).textContent = t(status.title); });
     const statusFilter = $(ids.status);
     if (statusFilter) {
-      if (taskMode) statusFilter.options[0].textContent = locale === 'bn' ? 'সব স্ট্যাটাস' : 'All statuses';
-      else statusFilter.options[0].textContent = locale === 'bn' ? 'সব স্ট্যাটাস' : 'All statuses';
+      statusFilter.options[0].textContent = 'All statuses';
       [...statusFilter.options].slice(1).forEach((option) => {
         const entry = statusOptions.find((item) => item[0] === option.value);
         if (entry) option.textContent = t(entry[1]);
       });
     }
     $(ids.search).placeholder = taskMode
-      ? (locale === 'bn' ? 'বিবরণ, প্রদানকারী বা দায়িত্বপ্রাপ্ত খুঁজুন…' : 'Search details, Given by, owner…')
-      : (locale === 'bn' ? 'নাম / ID / টিকিট নম্বর' : 'Name / ID / ticket no.');
+      ? 'Search details, creator, or assignee…'
+      : 'Name / ID / ticket number';
     const exportButton = $(taskMode ? 'taskExportCSV' : 'ticketExportCSV');
-    if (exportButton) exportButton.textContent = locale === 'bn' ? 'CSV ডাউনলোড' : 'Export CSV';
+    if (exportButton) exportButton.textContent = 'Export CSV';
     const dateToday = $(taskMode ? 'taskToday' : 'ticketDateScopeToggle');
-    if (dateToday) dateToday.textContent = locale === 'bn' ? 'আজ' : 'Today';
+    if (dateToday) dateToday.textContent = 'Today';
     const pageTitle = document.querySelector('main > header h1');
     if (pageTitle) pageTitle.textContent = t(taskMode ? 'taskAdmin' : 'ticketAdmin');
     const queueTitle = taskMode ? $('taskQueueTitle') : $('listSummary')?.parentElement?.querySelector('h2');
     if (queueTitle) queueTitle.textContent = t(taskMode ? 'taskList' : 'ticketList');
     const headerLabels = taskMode
-      ? (locale === 'bn' ? ['কাজের বিবরণ', 'প্রদানকারী', 'দায়িত্ব দিন', 'অবস্থা', 'কাজ'] : ['Task details', 'Given by', 'Assign to', 'Status', 'Action'])
-      : (locale === 'bn' ? ['টিকিট', 'কর্মী', 'বিভাগ', 'সমস্যা', 'Asset tag', 'Priority / SLA', 'Assignee', 'Created by', 'তৈরির সময়', 'Status', 'Action'] : ['Ticket', 'Employee', 'Department', 'Problem', 'Asset tag', 'Priority / SLA', 'Assignee', 'Created by', 'Created', 'Status', 'Action']);
+      ? ['Task details', 'Given by', 'Assign to', 'Status', 'Action']
+      : ['Ticket', 'Employee', 'Department', 'Problem', 'Asset tag', 'Priority / SLA', 'Assignee', 'Created by', 'Created', 'Status', 'Action'];
     table.querySelectorAll('thead th').forEach((header, index) => { if (headerLabels[index]) header.textContent = headerLabels[index]; });
     bodyRows.querySelectorAll('tr').forEach((row) => {
       [...row.children].forEach((cell, index) => { cell.dataset.label = headerLabels[index] || ''; });
@@ -883,7 +890,7 @@
       if (label && summaryLabels[index]) label.textContent = summaryLabels[index];
     });
     const refreshButton = $(taskMode ? 'taskAdminRefresh' : 'refreshBtn');
-    if (refreshButton && !refreshButton.disabled) refreshButton.textContent = locale === 'bn' ? 'রিফ্রেশ' : 'Refresh';
+    if (refreshButton && !refreshButton.disabled) refreshButton.textContent = 'Refresh';
     bodyRows.querySelectorAll('select').forEach((select) => {
       [...select.options].forEach((option) => {
         const entry = statusOptions.find((item) => item[0] === option.value);
@@ -900,20 +907,15 @@
     });
     bodyRows.querySelectorAll('button').forEach((item) => {
       const text = item.textContent.trim();
-      if (text === 'History' || text === 'ইতিহাস') item.textContent = t('history');
-      else if (text === 'Save' || text === 'সংরক্ষণ') item.textContent = t('save');
-      else if (text === 'Done করুন' || text === 'Done') item.textContent = t('markDone');
-      else if (text === 'Details' || text === 'বিবরণ') item.textContent = t('detailsAction');
+      if (text === 'History') item.textContent = t('history');
+      else if (text === 'Save') item.textContent = t('save');
+      else if (text === 'Mark done' || text === 'Done') item.textContent = t('markDone');
+      else if (text === 'Details') item.textContent = t('detailsAction');
     });
     refreshSavedViews();
     syncSelection();
     renderBoard([...records.values()]);
   }
-  languageButton.addEventListener('click', () => {
-    locale = locale === 'en' ? 'bn' : 'en';
-    try { localStorage.setItem('ost-admin-locale', locale); } catch (_) {}
-    applyLocale();
-  });
   applyLocale();
 
   table.setAttribute('aria-label', taskMode ? 'Tasks' : 'Tickets');

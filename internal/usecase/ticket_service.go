@@ -348,21 +348,25 @@ func (s *TicketService) List(ctx context.Context, status string, from, until tim
 }
 
 func (s *TicketService) Page(ctx context.Context, status string, from, until time.Time, query string, limit, offset int) ([]domain.Ticket, int64, error) {
-	status = strings.ToLower(strings.TrimSpace(status))
-	if status != "" && status != domain.StatusDone && status != domain.StatusPending && status != domain.StatusInProgress {
+	return s.PageFiltered(ctx, domain.TicketFilter{Status: status, CreatedFrom: from, CreatedUntil: until, Query: query, Limit: limit, Offset: offset})
+}
+
+func (s *TicketService) PageFiltered(ctx context.Context, filter domain.TicketFilter) ([]domain.Ticket, int64, error) {
+	filter.Status = strings.ToLower(strings.TrimSpace(filter.Status))
+	if filter.Status != "" && filter.Status != domain.StatusDone && filter.Status != domain.StatusPending && filter.Status != domain.StatusInProgress {
 		return nil, 0, ErrInvalidFilter
 	}
-	if limit <= 0 || limit > MaxTicketLimit {
-		limit = 100
+	if filter.Limit <= 0 || filter.Limit > MaxTicketLimit {
+		filter.Limit = 100
 	}
-	query = strings.TrimSpace(query)
-	if len([]rune(query)) > 200 {
-		query = string([]rune(query)[:200])
+	filter.Query = strings.TrimSpace(filter.Query)
+	if len([]rune(filter.Query)) > 200 {
+		filter.Query = string([]rune(filter.Query)[:200])
 	}
-	if offset < 0 {
-		offset = 0
+	if filter.Offset < 0 {
+		filter.Offset = 0
 	}
-	return s.repository.List(ctx, domain.TicketFilter{Status: status, CreatedFrom: from, CreatedUntil: until, Query: query, Limit: limit, Offset: offset})
+	return s.repository.List(ctx, filter)
 }
 
 func (s *TicketService) queueEmail(ticket domain.Ticket) bool {

@@ -2,6 +2,7 @@
 node_modules/
 employees.xlsx
 /attachments/
+/scripts/local-admin-view-proxy.js
 *.db
 *.db-shm
 *.db-wal

@@ -98,7 +98,7 @@
       { href: '/admin/password-log', label: 'Password changes', roles: ['admin'], icon: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8 2 2-2 2 2 2-3 3-2-2-3 3"/>' },
       { href: '/admin/health', label: 'System health', roles: ['admin', 'manager'], icon: '<path d="M3 12h4l2-6 4 12 2-6h6"/><path d="M4 4h16v16H4z"/>' },
       { href: '/account/security', label: 'Account security', roles: ['admin', 'manager'], icon: '<path d="M12 3 5 6v5c0 4.6 2.9 8.2 7 10 4.1-1.8 7-5.4 7-10V6z"/><path d="m9 12 2 2 4-4"/>' },
-      { href: '/account/security', label: 'Reset password', roles: ['agent'], icon: '<path d="M12 3 5 6v5c0 4.6 2.9 8.2 7 10 4.1-1.8 7-5.4 7-10V6z"/><path d="m9 12 2 2 4-4"/>' }
+      { href: '/account/security', label: 'Account security', roles: ['agent'], icon: '<path d="M12 3 5 6v5c0 4.6 2.9 8.2 7 10 4.1-1.8 7-5.4 7-10V6z"/><path d="m9 12 2 2 4-4"/>' }
     ];
     const rail = document.createElement('aside');
     rail.id = 'workspaceRail';

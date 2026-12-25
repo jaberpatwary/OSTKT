@@ -15,6 +15,7 @@ import (
 	"ticket-system/internal/adapter/excel"
 	"ticket-system/internal/adapter/filesystem"
 	"ticket-system/internal/adapter/httpapi"
+	"ticket-system/internal/adapter/mailbox"
 	"ticket-system/internal/adapter/postgres"
 	"ticket-system/internal/config"
 	"ticket-system/internal/usecase"
@@ -53,6 +54,10 @@ func Run(cfg config.Config) error {
 	securityRepository := postgres.NewSecurityRepository(db)
 	if err := securityRepository.Migrate(); err != nil {
 		return fmt.Errorf("migrate security schema: %w", err)
+	}
+	rateLimitRepository := postgres.NewRateLimitRepository(db)
+	if err := rateLimitRepository.Migrate(); err != nil {
+		return fmt.Errorf("migrate rate limit schema: %w", err)
 	}
 	notificationRepository := postgres.NewNotificationRepository(db)
 	if err := notificationRepository.Migrate(); err != nil {
@@ -101,12 +106,13 @@ func Run(cfg config.Config) error {
 	activityService := usecase.NewWorkActivityService(activityRepository)
 	attachmentService := usecase.NewAttachmentService(attachmentRepository, attachmentStorage)
 	platformService := usecase.NewPlatformService(platformRepository, location)
+	mailInbox := mailbox.New(cfg, taskService, securityService, activityService, notificationService, log.Default())
 	healthCheck := func(ctx context.Context) error {
 		return sqlDB.PingContext(ctx)
 	}
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.NewRouterWithAttachments(ticketService, healthCheck, cfg, taskService, securityService, notificationService, activityService, attachmentService, platformService),
+		Handler:           httpapi.NewRouterWithRateLimiter(ticketService, healthCheck, cfg, taskService, securityService, notificationService, activityService, attachmentService, platformService, rateLimitRepository),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       2 * time.Minute,
 		WriteTimeout:      60 * time.Second,
@@ -119,9 +125,19 @@ func Run(cfg config.Config) error {
 		defer close(notificationDone)
 		notificationService.Run(ctx, 5*time.Minute)
 	}()
+	mailInboxDone := make(chan struct{})
+	if mailInbox.Enabled() {
+		go func() {
+			defer close(mailInboxDone)
+			mailInbox.Run(ctx)
+		}()
+	} else {
+		close(mailInboxDone)
+	}
 	defer func() {
 		stop()
 		<-notificationDone
+		<-mailInboxDone
 	}()
 	serverErrors := make(chan error, 1)
 	go func() {

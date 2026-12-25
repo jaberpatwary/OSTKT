@@ -1,12 +1,12 @@
 # 🎫 Auto Ticket System
 
-এই Service Desk-এ ticket, task, inventory handover/return, employee lookup, notifications, SLA, audit history, service catalog এবং operations workspace আছে। Employee directory Excel workbook থেকে পড়ে; workbook পরিবর্তন হলে app পরের lookup-এ তালিকাটি reload করে।
+This service desk supports tickets, tasks, inventory handover and return, employee lookup, notifications, SLA tracking, audit history, a service catalog, and an operations workspace. It loads the employee directory from an Excel workbook and reloads the list on the next lookup after the workbook changes.
 
-Backend Go + Gin + GORM-এ তৈরি। Docker Compose-এ PostgreSQL, Go/vanilla JavaScript UI, locally built Tailwind CSS, SMTP/Groq integration, Jenkins CI এবং local backup/restore worker রয়েছে। SMTP local-এ optional, কিন্তু production self-service password recovery-এর জন্য required। Production hosting ও secret management deployment অনুযায়ী configure করতে হবে।
+The backend uses Go, Gin, and GORM. Docker Compose includes PostgreSQL, a Go and vanilla JavaScript UI, locally built Tailwind CSS, SMTP and Groq integrations, Jenkins CI, and local backup and restore workers. SMTP is optional locally and required for production self-service password recovery. Configure production hosting and secret management for your deployment.
 
 ---
 
-## 📁 প্রজেক্ট স্ট্রাকচার
+## 📁 Project structure
 
 ```
 auto-ticket-system/
@@ -27,34 +27,33 @@ auto-ticket-system/
 
 ---
 
-## 🚀 লোকালে চালানো (৫ মিনিটে)
+## 🚀 Run locally
 
-**১. Go ইনস্টল করুন** — https://go.dev/dl থেকে সর্বশেষ ভার্সন (1.22 বা তার বেশি)। চেক করুন:
+**1. Install Go** — Download Go 1.26 or later from https://go.dev/dl. Check the installed version:
 
 ```bash
 go version
 ```
 
-**২. ডিপেন্ডেন্সি নামান** (প্রথমবার একবার):
+**2. Download dependencies** (first time only):
 
 ```bash
-cd ticket-system
 go mod tidy
 ```
 
-এটা `go.sum` তৈরি করবে এবং নিচের প্যাকেজগুলো নামাবে:
+This creates `go.sum` and downloads the following packages:
 
-| প্যাকেজ | কাজ |
+| Package | Purpose |
 |---|---|
-| `github.com/gin-gonic/gin` | ওয়েব ফ্রেমওয়ার্ক |
+| `github.com/gin-gonic/gin` | Web framework |
 | `gorm.io/gorm` | ORM |
-| `gorm.io/driver/postgres` | Neon PostgreSQL |
-| `github.com/glebarez/sqlite` | লোকাল SQLite (pure Go — gcc/CGO লাগে না) |
-| `github.com/xuri/excelize/v2` | Excel পড়া |
-| `gopkg.in/mail.v2` | SMTP ইমেইল |
-| `github.com/joho/godotenv` | `.env` পড়া |
+| `gorm.io/driver/postgres` | PostgreSQL driver |
+| `github.com/glebarez/sqlite` | Local SQLite (pure Go; no gcc or CGO required) |
+| `github.com/xuri/excelize/v2` | Excel workbook support |
+| `gopkg.in/mail.v2` | SMTP email |
+| `github.com/joho/godotenv` | `.env` file loading |
 
-**৩. `.env` বানান:**
+**3. Create `.env`:**
 
 ```bash
 cp .env.example .env
@@ -63,150 +62,119 @@ cp .env.example .env
 
 On a fresh clone, run `go run . -sample-excel` to create the synthetic workbook before starting the app. The real employee workbook is intentionally not included.
 
-শুধু টেস্ট করতে চাইলে কিছুই বদলাতে হবে না — `DATABASE_URL` কমেন্ট করা থাকলে লোকাল SQLite (`tickets.db`) ব্যবহার হবে, আর SMTP ঠিক না থাকলে টিকিট সেভ হবে কিন্তু মেইল যাবে না (লগে লেখা থাকবে)।
+For a local smoke check, no additional settings are required. If `DATABASE_URL` is commented out, the app uses local SQLite (`tickets.db`). If SMTP is not configured, tickets are still saved, but email is not sent; the app logs this condition.
 
-**৪. চালান:**
+**4. Run the app:**
 
 ```bash
 go run .
 ```
 
-ব্রাউজারে খুলুন: **http://localhost:8080** — "Rah" লিখে দেখুন।
+Open **http://localhost:8080** in a browser and try searching for "Rah".
 
 ---
 
-## 📊 employees.xlsx ফরম্যাট
+## 📊 `employees.xlsx` format
 
-স্যাম্পল ফাইল দেওয়া আছে। নিজে নতুন বানাতে চাইলে:
+Create a sample workbook with:
 
 ```bash
-go run . -sample-excel      # employees.xlsx না থাকলে স্যাম্পল বানায়
+go run . -sample-excel      # Creates a sample workbook if employees.xlsx does not exist.
 ```
 
-নিয়ম:
+Rules:
 
-- **শুধু প্রথম শিট** পড়া হয়, **প্রথম সারি header** (স্কিপ হয়)।
-- কলাম: `A: Name | B: EmployeeID | C: Department | D: Email | E: Phone`
-- **Phone কলাম Text ফরম্যাটে** রাখুন (Excel-এ কলাম সিলেক্ট → Format Cells → Text)। ভুলে সংখ্যা হয়ে গেলেও বাংলাদেশি মোবাইল নম্বরের শুরুর `0` অ্যাপ নিজে ফিরিয়ে আনে।
-- একই নামে একাধিক জন থাকতে পারে — **EmployeeID আলাদা রাখুন**। UI-তে তালিকায় "একই নাম" ব্যাজ দেখিয়ে ID/বিভাগ দেখে বাছতে দেয়।
-- বাংলা নামও চলে (যেমন `সাকিব হাসান`)।
-- Excel সেভ করলেই অ্যাপ পরের সার্চে নতুন ডেটা নিয়ে নেয় — রিস্টার্ট লাগে না।
+- Only the configured worksheet is read; the header row is skipped.
+- Columns: `A: Name | B: EmployeeID | C: Department | D: Email | E: Phone`
+- Format the **Phone** column as Text in Excel (select the column → Format Cells → Text). If Excel converts a number, the app restores the leading `0` for Bangladeshi mobile numbers.
+- Multiple employees can share a name. Keep **EmployeeID** unique; the UI marks duplicate names so users can choose by ID or department.
+- Bengali employee names are supported.
+- Save the workbook and the app reloads it on the next search; no restart is needed.
 
 ---
 
-## 📧 Brevo SMTP সেটআপ (ফ্রি)
+## 📧 Configure Brevo SMTP
 
-1. https://www.brevo.com এ ফ্রি অ্যাকাউন্ট খুলুন।
-2. **Senders, Domains & Dedicated IPs → Senders** থেকে যে ইমেইল থেকে মেইল পাঠাবেন সেটা যোগ করে **verify** করুন। নিজের ডোমেইন থাকলে সেটা authenticate করলে মেইল spam-এ কম যায়।
-3. **SMTP & API → SMTP** ট্যাবে যান:
-   - **Login** (যেমন `8a1b2c001@smtp-brevo.com`) → `SMTP_USER`
-   - **Generate a new SMTP key** → সেই key → `SMTP_PASS` (এটা API key নয়!)
-4. `.env`-এ বসান:
+1. Create an account at https://www.brevo.com.
+2. Under **Senders, Domains & Dedicated IPs → Senders**, add and verify the address that will send email. Authenticating your own domain can help reduce spam classification.
+3. Open the **SMTP & API → SMTP** tab:
+   - **Login** (for example, `8a1b2c001@smtp-brevo.com`) → `SMTP_USER`
+   - **Generate a new SMTP key** → copy the key to `SMTP_PASS` (this is not an API key)
+4. Add these values to `.env`:
 
 ```env
 SMTP_HOST=smtp-relay.brevo.com
 SMTP_PORT=587
 SMTP_USER=8a1b2c001@smtp-brevo.com
 SMTP_PASS=xsmtpsib-xxxxxxxx
-SMTP_FROM=you@yourdomain.com      # ধাপ ২-এ verify করা ঠিকানা
+SMTP_FROM=you@yourdomain.com      # Address verified in step 2.
 SMTP_FROM_NAME=Auto Ticket System
 ```
 
-> ⚠️ `SMTP_FROM` অবশ্যই verified sender হতে হবে। Brevo-র Login (`...@smtp-brevo.com`) দিয়ে মেইল পাঠানো যায় না।
+> ⚠️ `SMTP_FROM` must be a verified sender. The Brevo login (`...@smtp-brevo.com`) cannot be used as the sender address.
 >
-> Brevo ফ্রি প্ল্যানে দৈনিক ইমেইলের একটা সীমা আছে (লেখার সময় দিনে ~৩০০টি) — সাধারণ অফিস ব্যবহারে যথেষ্ট।
+> Brevo's free plan has a daily sending limit. Check Brevo for the current allowance before relying on it for office-wide email.
 
 ---
 
 ## Groq AI Ticket Assistant
 
-Ticket form-এর নিচের chat assistant কর্মীর নাম, সমস্যার বিবরণ এবং optional assignee বুঝে ticket তৈরি করে। Ticket সবসময় `pending` status-এ তৈরি হয়। নাম পুরোপুরি না মিললে assistant employee options দেখায়; একই নাম থাকলে ticket তৈরির আগে সঠিক employee বেছে নিতে হয়। Groq API key browser-এ যায় না; server থেকে API call করা হয়।
+The chat assistant below the ticket form extracts the employee name, problem description, and optional assignee to create a ticket. Tickets are always created with `pending` status. If a name is ambiguous, the assistant shows employee options and requires the correct employee to be selected before creating the ticket. The Groq API key stays on the server and is never sent to the browser.
 
-Groq console থেকে API key তৈরি করে local `.env` বা deployment secret-এ রাখুন:
+Create an API key in the Groq Console and store it in the local `.env` file or deployment secret manager:
 
 ```env
 GROQ_API_KEY=your_rotated_groq_api_key
 GROQ_MODEL=openai/gpt-oss-20b
 ```
 
-পরিবর্তনের পর app restart করুন। API key কখনো GitHub-এ commit করবেন না। Key না থাকলে chat UI বন্ধ থাকবে; সাধারণ ticket form কাজ করবে।
+Restart the app after changing the key. Never commit API keys to GitHub. If the key is not set, the chat assistant is disabled while the standard ticket form remains available.
 
 ---
 
-## 🐘 Neon PostgreSQL সেটআপ (ফ্রি)
+## 🐘 Configure Neon PostgreSQL
 
-1. https://neon.tech এ ফ্রি অ্যাকাউন্ট খুলে নতুন **Project** বানান (Region: Singapore — বাংলাদেশ থেকে সবচেয়ে কাছে)।
-2. Dashboard → **Connect** → connection string কপি করুন।
-3. `.env`-এ বসান:
+1. Create a Neon account at https://neon.tech and create a **Project**. Choose a region close to your users.
+2. Open **Dashboard → Connect** and copy the connection string.
+3. Add it to `.env`:
 
 ```env
 DATABASE_URL=postgresql://user:pass@ep-xxx.ap-southeast-1.aws.neon.tech/neondb?sslmode=require
 ```
 
-টেবিল (`tickets`) অ্যাপ চালু হলে নিজে থেকেই তৈরি হয় (versioned GORM migrations)। Neon-এর স্ট্রিং-এ `channel_binding=require` থাকলে অ্যাপ নিজেই সেটা বাদ দেয় — কিছু করতে হবে না।
+The app creates its tables on startup using versioned GORM migrations. If a Neon connection string includes `channel_binding=require`, the app removes that parameter automatically.
 
 ---
 
-## ☁️ Render-এ ডিপ্লয় (ফ্রি)
+## ☁️ Production deployment
 
-Do not commit the real `employees.xlsx` workbook to this public repository; it contains employee identifiers and contact details. Store it privately and set `EXCEL_PATH` in the deployment environment.
+The former one-service Render recipe did not configure several settings that this app now requires in production, including secure cookies, a trusted proxy, MFA encryption, and verified offsite backups. Do not use that abbreviated recipe as a production deployment. The complete maintained production path is Docker Compose with Caddy, PostgreSQL, SMTP, persistent attachment storage, and encrypted offsite backups; follow [Production readiness and operations](docs/PRODUCTION.md).
 
-**২.** https://render.com → **New → Web Service** → রিপো সিলেক্ট করুন:
+A PaaS deployment needs an equivalent persistent attachment store and scheduled backup worker in addition to a managed PostgreSQL database. This repository does not currently provide a complete PaaS-specific worker and storage configuration. Keep `APP_ENV` out of `production` until those services and all required secrets are configured; the app will otherwise reject production startup or fail its readiness checks.
 
-| সেটিং | মান |
-|---|---|
-| Runtime / Language | Go |
-| Build Command | `go build -tags netgo -ldflags '-s -w' -o app` |
-| Start Command | `./app` |
-| Instance Type | Free |
-| Health Check Path | `/healthz` (Advanced-এ) |
-
-**৩. Environment Variables** যোগ করুন:
-
-```
-DATABASE_URL    = (Neon-এর connection string)
-SMTP_HOST       = smtp-relay.brevo.com
-SMTP_PORT       = 2525        ← গুরুত্বপূর্ণ! নিচে দেখুন
-SMTP_USER       = (Brevo login)
-SMTP_PASS       = (Brevo SMTP key)
-SMTP_FROM       = (verified sender)
-SMTP_FROM_NAME  = Auto Ticket System
-APP_USER        = admin               ← initial administrator only
-APP_PASS        = (শক্ত পাসওয়ার্ড)
-GIN_MODE        = release
-```
-
-> 🚨 **Render free tier-এ SMTP port 25, 465, 587 ব্লক করা** (সেপ্টেম্বর ২০২৫ থেকে)। তাই Render-এ `SMTP_PORT=2525` দিন — Brevo এই পোর্ট সাপোর্ট করে, কোড বদলাতে হবে না। লোকালে 587 চলবে।
-
-> `APP_USER` and `APP_PASS` are required to create the initial administrator in an empty database. Passwords are hashed and later managed from `/admin/users`.
-
-**৪. Deploy** চাপুন। কয়েক মিনিট পর `https://your-app.onrender.com` লিংক পাবেন।
-
-> 💤 Render free সার্ভিস ১৫ মিনিট কেউ ব্যবহার না করলে ঘুমিয়ে পড়ে — তখন প্রথম রিকোয়েস্টে ৩০-৬০ সেকেন্ড লাগতে পারে। ডেটা Neon-এ থাকে, তাই হারায় না। (লোকাল SQLite Render-এ ব্যবহার করবেন না — রিস্টার্টে মুছে যায়।)
-
-Do not commit the real `employees.xlsx` workbook to this public repository; it contains employee identifiers and contact details. Store it privately and set `EXCEL_PATH` in the deployment environment.
+Never commit `employees.xlsx`, `.env`, database credentials, SMTP credentials, MFA keys, or AI API keys. Rotate any credentials that have been shared outside the deployment secret store.
 
 ---
 
 ## 🔌 API
 
-| মেথড | পাথ | কাজ |
+| Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/search?q=Rahim` | Excel থেকে খোঁজ (partial + case-insensitive, সর্বোচ্চ ৫টি) |
-| POST | `/api/tickets` | টিকিট তৈরি — `{"name": "...", "status": "done" \| "pending", "employee_id": "ঐচ্ছিক", "problem": "...", "assigned_to": "ঐচ্ছিক"}` |
-| PUT | `/api/tickets/:id/assignee` | টিকিট assign/update/clear — `{"assignee":"নাম"}` (খালি দিলে clear) |
-| POST | `/api/tickets/:id/done` | পেন্ডিং → Done + ইমেইল (`:id` = DB id অথবা টিকিট নম্বর) |
-| GET | `/api/tickets/:id` | একটি টিকিট (ইমেইল গেছে কিনা `email_sent_at` দেখে) |
-| GET | `/api/tickets?status=pending&limit=50` | তালিকা (অ্যাডমিন) |
-| GET | `/healthz` | হেলথ চেক |
+| GET | `/api/search?q=Rahim` | Partial, case-insensitive Excel lookup (up to 5 matches) |
+| POST | `/api/tickets` | Create a ticket — `{"name": "...", "status": "done" \| "pending", "employee_id": "optional", "problem": "...", "assigned_to": "optional"}` |
+| PUT | `/api/tickets/:id/assignee` | Assign, update, or clear an assignee — `{"assignee":"name"}` (send an empty value to clear) |
+| POST | `/api/tickets/:id/done` | Change a pending ticket to Done and send email (`:id` can be the database ID or ticket number) |
+| GET | `/api/tickets/:id` | Get one ticket; `email_sent_at` indicates whether email was sent |
+| GET | `/api/tickets?status=pending&limit=50` | List tickets (admin) |
+| GET | `/healthz` | Health check |
 
-**POST /api/tickets রেসপন্স কোড:** `201` তৈরি হয়েছে · `400` ভুল ইনপুট · `404` নাম মেলেনি · `409` একই নামে একাধিক জন (রেসপন্সে `matches` তালিকা থাকে — `employee_id` দিয়ে আবার পাঠান)
+**POST /api/tickets response codes:** `201` created · `400` invalid input · `404` employee not found · `409` duplicate employee name (the response includes `matches`; retry with `employee_id`)
 
-`problem` আবশ্যক (সর্বোচ্চ ২০০০ অক্ষর); `assigned_to` ঐচ্ছিক (সর্বোচ্চ ১০০ অক্ষর)।
+`problem` is required (up to 2,000 characters); `assigned_to` is optional (up to 100 characters).
 
-`employee_id` দিলে সেটা দিয়েই নিখুঁতভাবে মেলানো হয়। UI সবসময় এটা পাঠায়, তাই একই নামের দুজন থাকলেও সঠিক জনের টিকিট হয়।
+When `employee_id` is provided, the employee is matched exactly. The UI always sends it, so tickets are created for the correct employee even when names are duplicated.
 
-### curl দিয়ে টেস্ট
+### Test with curl
 
 ```bash
 CSRF=$(curl -fsS -c ost-cookies.txt -H "Content-Type: application/json" \
@@ -229,43 +197,46 @@ For API access, save the login cookie jar and send the returned CSRF token as `X
 
 ---
 
-## ⚙️ কীভাবে কাজ করে
+## ⚙️ How it works
 
 - **Ticket number:** `TKT-000001`, `TKT-000002`, … — assigned in increasing order by a database counter. Existing ticket numbers are retained.
-- **ইমেইল:** শুধু `done` হলে, **DB-তে সেভ হওয়ার পরে**, goroutine-এ পাঠায় — API সাথে সাথে রেসপন্স দেয়। ব্যর্থ হলে ৩ বার চেষ্টা করে; তবুও না গেলে টিকিট সেভ থাকে, শুধু লগে এরর। সফল হলে `email_sent_at` আপডেট হয় আর UI-তে "📧 ইমেইল পাঠানো হয়েছে" দেখায়।
-- **ডাবল ক্লিক নিরাপদ:** একই পেন্ডিং টিকিটে একসাথে একাধিকবার Done চাপলেও ইমেইল একবারই যায়।
-- **পেন্ডিং তালিকা:** হোম পেজের নিচে "⏳ পেন্ডিং টিকিট" খুলে পরে যেকোনো সময় Done করা যায়।
-- **বন্ধ হওয়ার সময়:** চলমান ইমেইলগুলো শেষ হওয়া পর্যন্ত অপেক্ষা করে (সর্বোচ্চ ২৫ সেকেন্ড)।
+- **Email:** Sent asynchronously only when a ticket is marked `done`, after it is saved to the database. The API responds immediately. Failed sends are retried three times; the ticket remains saved if all attempts fail. On success, `email_sent_at` is updated and the UI shows "📧 Email sent".
+- **Safe repeated clicks:** Marking the same pending ticket done multiple times sends only one email.
+- **Pending list:** Open **⏳ Pending tickets** at the bottom of the home page to mark a ticket done later.
+- **Shutdown:** The app waits for in-progress email sends to finish, up to 25 seconds.
 
 ---
 
-## 🛠️ সমস্যা সমাধান
+## 🛠️ Troubleshooting
 
-| সমস্যা | সমাধান |
+| Problem | Solution |
 |---|---|
-| `Excel পড়া যায়নি` | `employees.xlsx` প্রজেক্ট ফোল্ডারে আছে কিনা দেখুন, অথবা `go run . -sample-excel` |
-| লোকালে ইমেইল যাচ্ছে না | লগ দেখুন। `535 Authentication failed` = SMTP_USER/SMTP_PASS ভুল (API key নয়, SMTP key দিন)। Sender verify করা আছে কিনা দেখুন। |
-| Render-এ ইমেইলে `timeout` | `SMTP_PORT=2525` দিয়েছেন কিনা দেখুন |
-| মেইল spam-এ যাচ্ছে | Brevo-তে নিজের ডোমেইন authenticate করুন (SPF/DKIM) |
-| ফোন নম্বরের শুরুর 0 নেই | Phone কলাম Text ফরম্যাটে করুন |
-| UI-তে বাংলা ফন্ট আসছে না | Font files ও Tailwind CSS local assets হিসেবে bundled; `/fonts/hind-siliguri/index.css` 200 দিচ্ছে কি না দেখুন, তারপর page refresh করুন |
-| Neon কানেকশন এরর | স্ট্রিং-এ `sslmode=require` আছে কিনা দেখুন |
+| `could not read Excel workbook` | Check that `employees.xlsx` is available, or run `go run . -sample-excel`. |
+| Email is not sent locally | Check the logs. `535 Authentication failed` usually means `SMTP_USER` or `SMTP_PASS` is wrong; use the SMTP key, not an API key. Verify the sender address. |
+| Email times out on a hosted service | Check the SMTP port; use `SMTP_PORT=2525` if the host blocks port `587`. |
+| Email is classified as spam | Authenticate your domain with Brevo (SPF/DKIM). |
+| Leading `0` is missing from a phone number | Format the Phone column as Text in Excel. |
+| Bengali employee names do not display | Check that `/fonts/hind-siliguri/index.css` returns `200`, then refresh the page. |
+| Neon connection error | Check that the connection string includes `sslmode=require`. |
 
 ---
 
-## 🔧 সব Environment Variable
+## 🔧 Environment variables
 
-| ভেরিয়েবল | ডিফল্ট | কাজ |
+| Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `8080` | সার্ভার পোর্ট (Render নিজে দেয়) |
-| `DATABASE_URL` | — | থাকলে PostgreSQL, না থাকলে SQLite |
-| `SQLITE_PATH` | `tickets.db` | লোকাল SQLite ফাইল |
-| `EXCEL_PATH` | `employees.xlsx` | Employee ফাইল |
-| `SMTP_HOST` / `SMTP_PORT` | — / `587` | Brevo: `smtp-relay.brevo.com`, Render-এ `2525` |
-| `SMTP_USER` / `SMTP_PASS` | — | Brevo login ও SMTP key |
-| `SMTP_FROM` / `SMTP_FROM_NAME` | `SMTP_USER` / `Auto Ticket System` | প্রেরক |
-| `GROQ_API_KEY` | — | Chat assistant-এর server-side Groq key |
-| `GROQ_MODEL` | `openai/gpt-oss-20b` | Ticket তথ্য extraction model |
+| `PORT` | `8080` | Server port (set by Render when hosted) |
+| `DATABASE_URL` | — | PostgreSQL when set; otherwise SQLite |
+| `SQLITE_PATH` | `tickets.db` | Local SQLite file |
+| `EXCEL_PATH` | `employees.xlsx` | Employee workbook path |
+| `SMTP_HOST` / `SMTP_PORT` | — / `587` | Brevo uses `smtp-relay.brevo.com`; some hosts may require `2525` |
+| `SMTP_USER` / `SMTP_PASS` | — | Brevo login and SMTP key |
+| `SMTP_FROM` / `SMTP_FROM_NAME` | `SMTP_USER` / `Auto Ticket System` | Sender address and display name |
+| `MAIL_IMAP_HOST` / `MAIL_IMAP_PORT` | — / `993` | Secure IMAP server for a dedicated task inbox |
+| `MAIL_IMAP_USER` / `MAIL_IMAP_PASSWORD` | — | Task inbox credentials; keep the password only in the ignored local `.env` or production secret store |
+| `MAIL_IMAP_FOLDER` / `MAIL_POLL_INTERVAL` | `INBOX` / `1m` | Mail folder and polling interval; only unseen mail is processed |
+| `GROQ_API_KEY` | — | Server-side Groq key for the chat assistant |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | Model used to extract ticket details |
 | `ATTACHMENT_DIR` | `attachments` | Uploaded ticket/task files; use persistent storage in production |
 | `APP_USER` / `APP_PASS` | — | Initial administrator credentials, used only when the users table is empty |
 | `SESSION_COOKIE_SECURE` | `false` locally | Set `true` when served over HTTPS; enables the Secure session cookies |
@@ -275,8 +246,8 @@ For API access, save the login cookie jar and send the returned CSRF token as `X
 | `SLA_BUSINESS_START` / `SLA_BUSINESS_END` | `09:00` / `17:00` | Local workday opening and closing time |
 | `SLA_BUSINESS_DAYS` | `Mon,Tue,Wed,Thu,Fri` | Comma-separated local workdays; use three-letter weekday names |
 | `SLA_HOLIDAYS` | — | Optional comma-separated local dates in `YYYY-MM-DD` format |
-| `APP_TIMEZONE` | `Asia/Dhaka` | টিকিট নম্বরের তারিখ ও ইমেইলের সময় |
-| `GIN_MODE` | `debug` | প্রোডাকশনে `release` |
+| `APP_TIMEZONE` | `Asia/Dhaka` | Time zone used for ticket dates and email timestamps |
+| `GIN_MODE` | `debug` | Set to `release` in production |
 
 
 ### Employee data source
@@ -328,7 +299,7 @@ The initial roles are:
 
 - **Admin:** all ticket and task operations, user management, and audit history.
 - **Manager:** ticket and task operations, plus read-only audit history.
-- **Agent:** ticket and task operations.
+- **Agent:** sees assigned tickets and tasks, can update their status, and cannot reassign work.
 
 Admins can deactivate accounts or change their role. Add a unique recovery email for each account in **Users & roles**. Users can change a password from `/account/security` or use **Forgot password?** on the sign-in page; email reset links expire after 30 minutes and revoke all active sessions. The final active administrator cannot be deactivated or demoted. The audit page at `/admin/audit` records each authenticated write request's actor, role, action, route, response code, IP address, browser, and time. It intentionally does not store request bodies or passwords. Sign-in uses database-backed sessions, CSRF tokens, a 20-attempt per-IP login limit, and optional TOTP authenticator MFA at `/account/security`. Set `SESSION_COOKIE_SECURE=true` behind HTTPS. Generate `MFA_ENCRYPTION_KEY` with `openssl rand -base64 32`, store it in a secret manager, and keep the same value for the lifetime of enrolled MFA accounts.
 
@@ -336,7 +307,7 @@ Admins can deactivate accounts or change their role. Add a unique recovery email
 
 The background scanner runs every five minutes. It creates an in-app alert when an open ticket's SLA is within four hours or overdue, and when an open task is due within 24 hours or overdue. Task due dates are treated as the end of that date in `APP_TIMEZONE`. Alerts are saved once per user and work item, so repeated scans do not create duplicates. They appear from the bell on the ticket, task, and admin pages and can be marked read individually or all at once.
 
-Admins and managers receive all alerts. An agent receives alerts assigned to an account whose username or display name matches the assignee; unassigned work or unmatched assignees are sent to all active agents. These are in-app alerts; SMTP and browser push are not required.
+Work alerts go only to the active account whose username or display name matches the assignee. Unassigned work and unmatched assignees do not trigger a work alert. Ticket and task alerts stay visible until the work is completed; other alerts can be marked read. These are in-app alerts; SMTP and browser push are not required.
 
 ## Ticket and task work history
 
@@ -379,6 +350,14 @@ The application exposes a provider-neutral signed endpoint at `POST /integration
 ```
 
 The ticket description preserves the subject and text, limited to the current 2,000-character ticket field. Replies whose subject contains a ticket number such as `TKT-000123` are appended to that ticket's history when the sender matches the original requester. The endpoint does not read an inbox itself; connect an inbound mail provider or mail gateway that can send this signed webhook. Keep the webhook secret private and rotate it through the deployment secret store if it is exposed.
+
+### Incoming mailbox to task
+
+The optional mailbox worker uses IMAP over TLS to poll a dedicated task mailbox. Set `MAIL_IMAP_HOST`, `MAIL_IMAP_USER`, and `MAIL_IMAP_PASSWORD` together; the worker checks the configured folder (default `INBOX`) every minute. Each unseen message becomes one pending task: the subject is the title and the cleaned body text is the task details. Common email signature blocks are removed. The sender's email local part (before `@`) is matched to an active account username or email; when found, the account display name is saved as `Created by`. If it does not match an account, the email local part is used. If an email has no plain-text part, its HTML text is used. Attachment files are not copied into task storage. Messages larger than 2 MB still create a task with a note to open the original in the mailbox.
+
+The first CC address that matches an active account by username or email local part (before `@`) becomes the assignee. If CC is empty, or none of its addresses match an active account, the task remains `Unassigned`.
+
+Tasks store a unique source message ID so retries or app restarts do not create duplicates. A message is marked as read only after its task is saved. Leave messages unread until the worker processes them. This mailbox worker creates tasks; the signed email webhook above remains a separate email-to-ticket integration.
 
 ## Ticket priority and response targets
 

@@ -65,6 +65,7 @@ func (t Ticket) Employee() Employee {
 
 type TicketFilter struct {
 	Status       string
+	Assignees    []string
 	CreatedFrom  time.Time
 	CreatedUntil time.Time
 	Query        string
@@ -88,6 +89,7 @@ type Task struct {
 type TaskFilter struct {
 	Status       string
 	Assignee     string
+	Assignees    []string
 	Query        string
 	CreatedFrom  time.Time
 	CreatedUntil time.Time

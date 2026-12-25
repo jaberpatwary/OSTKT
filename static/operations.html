@@ -228,7 +228,7 @@
             <input name="item_id" id="inventoryIssueItemId" type="hidden">
             <div id="inventoryLaptopExistingPanel" class="hidden grid gap-2 sm:col-span-2"><label id="inventoryLaptopSelectField" class="grid gap-1 text-xs font-bold text-slate-600">Available laptop<select id="inventoryLaptopItem" class="field" aria-describedby="inventoryLaptopSelectHint"><option value="">Choose a laptop</option></select><small id="inventoryLaptopSelectHint" class="font-normal text-slate-500">Only available, individually tagged laptops are listed.</small></label><button id="inventoryLaptopQuickAddToggle" type="button" class="inventory-laptop-quick-toggle">Laptop is not listed? Add it and assign it now</button></div>
             <section id="inventoryLaptopQuickAddPanel" class="inventory-laptop-quick-panel hidden sm:col-span-2" aria-labelledby="inventoryLaptopQuickAddHeading"><div><h4 id="inventoryLaptopQuickAddHeading">Add a new laptop and assign it</h4><p>Both steps save together. A laptop asset tag is generated automatically if you leave it blank.</p></div><div class="grid gap-3 sm:grid-cols-2"><label class="grid gap-1 text-xs font-bold text-slate-600">Laptop name<input id="inventoryQuickLaptopName" class="field" placeholder="e.g. Dell Latitude" maxlength="160" disabled></label><label class="grid gap-1 text-xs font-bold text-slate-600">Manufacturer<input id="inventoryQuickLaptopManufacturer" class="field" placeholder="Optional" maxlength="100" disabled></label><label class="grid gap-1 text-xs font-bold text-slate-600">Model<input id="inventoryQuickLaptopModel" class="field" placeholder="Optional" maxlength="100" disabled></label><label class="grid gap-1 text-xs font-bold text-slate-600">Asset tag<input id="inventoryQuickLaptopAssetTag" class="field" placeholder="Optional · auto-generated when blank" maxlength="60" disabled></label><label class="grid gap-1 text-xs font-bold text-slate-600 sm:col-span-2">Serial number<input id="inventoryQuickLaptopSerial" class="field" placeholder="Optional" maxlength="120" disabled></label></div><button id="inventoryLaptopUseExisting" type="button" class="inventory-laptop-quick-toggle">Choose a registered laptop instead</button></section>
-            <div class="relative grid gap-1"><label for="inventoryEmployeeName" class="text-xs font-bold text-slate-600">Employee name</label><input id="inventoryEmployeeName" name="employee_name" class="field" autocomplete="off" placeholder="Search and select an employee name or ID" required maxlength="160" aria-autocomplete="list" aria-controls="inventoryEmployeeSuggestions" aria-expanded="false"><div id="inventoryEmployeeSuggestions" class="inventory-employee-suggestions absolute inset-x-0 top-full z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border p-1 shadow-xl" role="listbox"></div></div>
+            <div class="relative grid gap-1"><label for="inventoryEmployeeName" class="text-xs font-bold text-slate-600">Employee name</label><input id="inventoryEmployeeName" name="employee_name" class="field" autocomplete="off" placeholder="Search and select an employee name or ID" required maxlength="160" role="combobox" aria-autocomplete="list" aria-controls="inventoryEmployeeSuggestions" aria-expanded="false"><div id="inventoryEmployeeSuggestions" class="inventory-employee-suggestions absolute inset-x-0 top-full z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border p-1 shadow-xl" role="listbox"></div></div>
             <label class="grid gap-1 text-xs font-bold text-slate-600">Employee ID<input id="inventoryEmployeeId" name="employee_id" class="field" placeholder="Filled from employee directory" maxlength="80" readonly></label>
             <label class="grid gap-1 text-xs font-bold text-slate-600">Email address<input id="inventoryEmployeeEmail" class="field" placeholder="Shown from employee directory" readonly></label>
             <label class="grid gap-1 text-xs font-bold text-slate-600">Phone number<input id="inventoryEmployeePhone" class="field" placeholder="Shown from employee directory" readonly></label>
@@ -248,7 +248,7 @@
             <div class="mb-4 flex items-start justify-between gap-3"><div><h3 id="laptopReceiptTitle" class="text-lg font-extrabold text-slate-900">Confirm laptop receipt</h3><p id="laptopReceiptItem" class="mt-1 text-sm text-slate-500"></p></div><button id="laptopReceiptCancel" type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Close</button></div>
             <form id="laptopReceiptForm" class="grid gap-3">
               <p id="laptopReceiptPrompt" class="text-sm text-slate-600">Choose the IT team member who received the laptop. Their name, the confirmer, and time will be recorded. Add an optional note.</p>
-              <div class="relative grid gap-1"><label for="laptopReceiptEmployeeName" class="text-xs font-bold text-slate-600">IT team member who received it</label><input id="laptopReceiptEmployeeName" class="field" autocomplete="off" required maxlength="160" placeholder="Search active IT team members" aria-autocomplete="list" aria-controls="laptopReceiptSuggestions" aria-expanded="false"><div id="laptopReceiptSuggestions" class="inventory-employee-suggestions absolute inset-x-0 top-full z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border p-1 shadow-xl" role="listbox"></div></div>
+              <div class="relative grid gap-1"><label for="laptopReceiptEmployeeName" class="text-xs font-bold text-slate-600">IT team member who received it</label><input id="laptopReceiptEmployeeName" class="field" autocomplete="off" required maxlength="160" placeholder="Search active IT team members" role="combobox" aria-autocomplete="list" aria-controls="laptopReceiptSuggestions" aria-expanded="false"><div id="laptopReceiptSuggestions" class="inventory-employee-suggestions absolute inset-x-0 top-full z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border p-1 shadow-xl" role="listbox"></div></div>
               <label for="laptopReceiptNote" class="grid gap-1 text-xs font-bold text-slate-600">Handover note <span class="font-normal text-slate-500">Optional</span><textarea id="laptopReceiptNote" class="field" maxlength="1000" rows="3" placeholder="Condition, accessories, or handover details"></textarea></label>
               <p id="laptopReceiptError" class="hidden text-sm font-semibold text-rose-700" role="alert"></p>
               <div class="flex justify-end gap-2"><button id="laptopReceiptCancelSecondary" type="button" class="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700">Cancel</button><button id="laptopReceiptSubmit" type="submit" class="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">Confirm receipt</button></div>
@@ -261,7 +261,7 @@
             <div class="mb-4 flex items-start justify-between gap-3"><div><h3 id="inventoryTransferTitle" class="text-lg font-extrabold text-slate-900">Transfer equipment</h3><p id="inventoryTransferItem" class="mt-1 text-sm text-slate-500"></p></div><button id="inventoryTransferCancel" type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Close</button></div>
             <form id="inventoryTransferForm" class="grid gap-3 sm:grid-cols-2">
               <input id="inventoryTransferIssueId" type="hidden">
-              <div class="relative grid gap-1 sm:col-span-2"><label for="inventoryTransferName" class="text-xs font-bold text-slate-600">Transfer to employee</label><input id="inventoryTransferName" class="field" autocomplete="off" placeholder="Search employee name or ID" required maxlength="160" aria-autocomplete="list" aria-controls="inventoryTransferSuggestions" aria-expanded="false"><div id="inventoryTransferSuggestions" class="inventory-employee-suggestions absolute inset-x-0 top-full z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border p-1 shadow-xl" role="listbox"></div></div>
+              <div class="relative grid gap-1 sm:col-span-2"><label for="inventoryTransferName" class="text-xs font-bold text-slate-600">Transfer to employee</label><input id="inventoryTransferName" class="field" autocomplete="off" placeholder="Search employee name or ID" required maxlength="160" role="combobox" aria-autocomplete="list" aria-controls="inventoryTransferSuggestions" aria-expanded="false"><div id="inventoryTransferSuggestions" class="inventory-employee-suggestions absolute inset-x-0 top-full z-30 mt-1 hidden max-h-52 overflow-y-auto rounded-xl border p-1 shadow-xl" role="listbox"></div></div>
               <label class="grid gap-1 text-xs font-bold text-slate-600">Employee ID<input id="inventoryTransferEmployeeId" class="field" readonly></label>
               <label class="grid gap-1 text-xs font-bold text-slate-600">Phone number<input id="inventoryTransferPhone" class="field" readonly></label>
               <label class="grid gap-1 text-xs font-bold text-slate-600">Department<input id="inventoryTransferDepartment" class="field" readonly></label>
@@ -397,7 +397,7 @@
     </section>
     <p id="operationsFootnote" class="mt-4 text-center text-xs text-slate-500">Changes are recorded in the shared operations database and use the same sign-in, CSRF, role, and audit controls as ticket administration.</p>
   </main>
-  <script src="/theme.js?v=20261217-password-log1"></script>
+  <script src="/theme.js?v=20261223-uxfinal1"></script>
   <script>
   (() => {
     'use strict';
@@ -424,9 +424,29 @@
       }
     }
     let canManage = false;
+    let noticeTimer = 0;
     const notice = (text, error = false) => {
-      const box = $('notice'); box.textContent = text; box.className = 'mt-5 rounded-xl border p-3 text-sm ' + (error ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-emerald-300 bg-emerald-50 text-emerald-800');
-      window.setTimeout(() => box.classList.add('hidden'), 5000);
+      const box = $('notice');
+      window.clearTimeout(noticeTimer);
+      box.replaceChildren(document.createTextNode(text));
+      box.className = 'mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 text-sm ' + (error ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-emerald-300 bg-emerald-50 text-emerald-800');
+      box.setAttribute('role', error ? 'alert' : 'status');
+      if (error) {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-800 hover:bg-rose-100';
+        retry.textContent = 'Reload workspace data';
+        retry.addEventListener('click', async () => {
+          retry.disabled = true;
+          retry.textContent = 'Reloading…';
+          const succeeded = await refresh();
+          if (succeeded) notice('Workspace data reloaded.');
+          else { retry.disabled = false; retry.textContent = 'Reload workspace data'; }
+        });
+        box.append(retry);
+      } else {
+        noticeTimer = window.setTimeout(() => box.classList.add('hidden'), 5000);
+      }
     };
     const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     const api = async (path, options = {}) => {
@@ -443,13 +463,13 @@
       notice('Saved successfully.');
       return data;
     };
-    const errorHandler = (fn) => async (...args) => { try { await fn(...args); } catch (error) { notice(error.message, true); } };
+    const errorHandler = (fn) => async (...args) => { try { await fn(...args); return true; } catch (error) { notice(error.message || 'This action could not be completed.', true); return false; } };
 
     function serviceCard(item) {
       return `<article class="record-card p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-xs font-bold uppercase tracking-wider text-teal-600">${escapeHTML(item.category)}</p><h3 class="mt-1 text-lg font-extrabold text-slate-900">${escapeHTML(item.name)}</h3></div><span class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold capitalize text-indigo-700">${escapeHTML(item.priority)}</span></div><p class="mt-2 text-sm leading-6 text-slate-600">${escapeHTML(item.description || 'Contact the service desk for help with this service.')}</p><div class="mt-3 flex flex-wrap gap-2">${item.active ? `<button type="button" data-request-service='${escapeHTML(JSON.stringify(item))}' class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white">Create ticket</button>` : '<span class="text-xs font-semibold text-slate-400">Inactive</span>'}${canManage ? `<button type="button" data-service='${escapeHTML(JSON.stringify(item))}' class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold">Edit</button>` : ''}</div></article>`;
     }
     function articleCard(item) {
-      return `<article class="record-card p-4"><div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-base font-extrabold text-slate-900">${escapeHTML(item.title)}</h3><span class="text-xs text-slate-400">Updated ${new Date(item.updated_at).toLocaleDateString()}</span></div><p class="mt-1 text-xs font-semibold text-teal-700">${escapeHTML(item.tags || 'Support guide')}</p><p class="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-600">${escapeHTML(item.body)}</p>${canManage ? `<button type="button" data-article='${escapeHTML(JSON.stringify(item))}' class="mt-3 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold">Edit</button>` : ''}</article>`;
+      return `<article class="record-card p-4"><div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-base font-extrabold text-slate-900">${escapeHTML(item.title)}</h3><span class="text-xs text-slate-400">Updated ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Asia/Dhaka' }).format(new Date(item.updated_at))}</span></div><p class="mt-1 text-xs font-semibold text-teal-700">${escapeHTML(item.tags || 'Support guide')}</p><p class="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-600">${escapeHTML(item.body)}</p>${canManage ? `<button type="button" data-article='${escapeHTML(JSON.stringify(item))}' class="mt-3 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold">Edit</button>` : ''}</article>`;
     }
     function assetCard(item) {
       return `<article class="record-card p-4"><div class="flex items-start justify-between gap-3"><div><p class="font-mono text-xs font-bold text-indigo-600">${escapeHTML(item.asset_tag)}</p><h3 class="mt-1 font-extrabold text-slate-900">${escapeHTML(item.name)}</h3></div><span class="rounded-full bg-slate-100 px-2 py-1 text-xs font-bold capitalize text-slate-600">${escapeHTML(item.status.replace('_',' '))}</span></div><p class="mt-2 text-sm text-slate-500">${escapeHTML([item.category,item.manufacturer,item.model].filter(Boolean).join(' · ') || 'Uncategorized')}</p><p class="mt-1 text-xs text-slate-500">Serial: ${escapeHTML(item.serial_number || '—')} · Owner: ${escapeHTML(item.assigned_employee_name || 'Unassigned')}</p>${canManage ? `<button type="button" data-asset='${escapeHTML(JSON.stringify(item))}' class="mt-3 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold">Edit</button>` : ''}</article>`;
@@ -458,7 +478,8 @@
       const transitions = { requested:['approved','rejected','cancelled'], approved:['scheduled','cancelled'], scheduled:['completed','cancelled'] };
       const statuses = transitions[item.status] || [];
       const controls = canManage ? `<div class="mt-3 flex flex-wrap gap-2">${statuses.map(status => `<button type="button" data-change="${item.id}" data-status="${status}" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold capitalize">${status}</button>`).join('')}</div>` : '';
-      const schedule = item.window_start ? new Date(item.window_start).toLocaleString() + (item.window_end ? ' – ' + new Date(item.window_end).toLocaleString() : '') : 'Not scheduled';
+      const formatTime = (value) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' }).format(new Date(value));
+      const schedule = item.window_start ? formatTime(item.window_start) + (item.window_end ? ' – ' + formatTime(item.window_end) : '') : 'Not scheduled';
       return `<article class="record-card p-4"><div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-extrabold text-slate-900">${escapeHTML(item.title)}</h3><span class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold capitalize text-amber-800">${escapeHTML(item.status)}</span></div><p class="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">${escapeHTML(item.description || 'No additional details.')}</p><p class="mt-3 text-xs text-slate-500">Requested by ${escapeHTML(item.requested_by)} · ${escapeHTML(item.risk)} risk · Owner ${escapeHTML(item.owner || 'unassigned')} · ${escapeHTML(schedule)}</p>${controls}</article>`;
     }
     function incidentCard(item) {
@@ -475,15 +496,38 @@
     const loadAssets = errorHandler(async () => { const data = await api('/api/platform/assets?q=' + encodeURIComponent($('assetSearch').value)); $('assetsList').innerHTML = data.assets.length ? data.assets.map(assetCard).join('') : '<p class="text-sm text-slate-500">No assets match this search.</p>'; });
     const loadChanges = errorHandler(async () => { const data = await api('/api/platform/changes'); $('changesList').innerHTML = data.changes.length ? data.changes.map(changeCard).join('') : '<p class="text-sm text-slate-500">No change requests yet.</p>'; });
     const loadIncidents = errorHandler(async () => { const data = await api('/api/platform/incidents?type=' + encodeURIComponent($('incidentTypeFilter').value)); $('incidentsList').innerHTML = data.records.length ? data.records.map(incidentCard).join('') : '<p class="text-sm text-slate-500">No matching incident or problem records.</p>'; });
-    const refresh = async () => { await Promise.all([loadServices(),loadArticles(),loadAssets(),loadChanges(),loadIncidents()]); window.dispatchEvent(new Event('inventory:refresh')); };
+    const refresh = async () => {
+      const results = await Promise.all([loadServices(), loadArticles(), loadAssets(), loadChanges(), loadIncidents()]);
+      window.dispatchEvent(new Event('inventory:refresh'));
+      return results.every(Boolean);
+    };
 
-    document.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => {
-      document.querySelectorAll('[data-tab]').forEach((tab) => tab.setAttribute('aria-selected', String(tab === button)));
+    const operationsTabs = [...document.querySelectorAll('[data-tab]')];
+    const selectOperationsTab = (button) => {
+      operationsTabs.forEach((tab) => {
+        const selected = tab === button;
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+      });
       document.querySelectorAll('[role="tabpanel"]').forEach((panel) => panel.classList.toggle('hidden', panel.id !== 'panel-' + button.dataset.tab));
-    }));
+    };
+    operationsTabs.forEach((button, index) => {
+      button.addEventListener('click', () => selectOperationsTab(button));
+      button.addEventListener('keydown', (event) => {
+        const targetIndex = event.key === 'ArrowRight' ? (index + 1) % operationsTabs.length
+          : event.key === 'ArrowLeft' ? (index - 1 + operationsTabs.length) % operationsTabs.length
+            : event.key === 'Home' ? 0 : event.key === 'End' ? operationsTabs.length - 1 : -1;
+        if (targetIndex < 0) return;
+        event.preventDefault();
+        const target = operationsTabs[targetIndex];
+        selectOperationsTab(target);
+        target.focus();
+      });
+    });
     const requestedTab = inventoryPageMode ? 'inventory' : new URLSearchParams(location.search).get('tab');
     const requestedButton = requestedTab && [...document.querySelectorAll('[data-tab]')].find((button) => button.dataset.tab === requestedTab);
     if (requestedButton) requestedButton.click();
+    else if (operationsTabs.length) selectOperationsTab(operationsTabs.find((tab) => tab.getAttribute('aria-selected') === 'true') || operationsTabs[0]);
     document.querySelectorAll('[data-refresh]').forEach((button) => button.addEventListener('click', refresh));
     $('knowledgeSearch').addEventListener('input', () => { clearTimeout(window.knowledgeTimer); window.knowledgeTimer = setTimeout(loadArticles, 250); });
     $('assetSearch').addEventListener('input', () => { clearTimeout(window.assetTimer); window.assetTimer = setTimeout(loadAssets, 250); });
@@ -514,8 +558,8 @@
     }).catch(() => { canManage=false; refresh(); });
   })();
   </script>
-  <script src="/inventory.js?v=20261205-category-total-label"></script>
-  <script src="/notifications.js?v=20261215-sticky-work-alerts2"></script>
+  <script src="/inventory.js?v=20261223-uxfinal1"></script>
+  <script src="/notifications.js?v=20261222-english-dates1"></script>
   <style>
     body.inventory-standalone #operationsTabs,
     body.inventory-standalone #operationsFootnote,

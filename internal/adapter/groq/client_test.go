@@ -15,7 +15,7 @@ func TestTicketIntakeSystemPromptIncludesRosterAndLanguages(t *testing.T) {
 	assignees := []string{"Rupok Kumar Roy", "Towhedul Islam"}
 
 	prompt := ticketIntakeSystemPrompt(employees, assignees)
-	for _, expected := range []string{"Rahim Uddin", "Sumaiya Akter", "Rupok Kumar Roy", "Towhedul Islam", "Banglish", "বাংলা", "employee name → problem → assignee", "assign by"} {
+	for _, expected := range []string{"Rahim Uddin", "Sumaiya Akter", "Rupok Kumar Roy", "Towhedul Islam", "Banglish", "Understand Bengali", "employee name → problem → assignee", "assign by"} {
 		if !strings.Contains(prompt, expected) {
 			t.Errorf("system prompt does not include %q", expected)
 		}

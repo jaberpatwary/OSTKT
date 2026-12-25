@@ -59,14 +59,14 @@ func (s *EmployeeStore) reload() error {
 	s.lastLoadFailed = false
 	s.mu.Unlock()
 	if skipped > 0 {
-		log.Printf("📊 %d জন employee লোড হয়েছে (%s → '%s'), In-Active %d জন বাদ", len(list), s.path, s.sheet, skipped)
+		log.Printf("📊 Loaded %d employees from %s → '%s'; skipped %d inactive employees", len(list), s.path, s.sheet, skipped)
 	} else {
-		log.Printf("📊 %d জন employee লোড হয়েছে (%s → '%s')", len(list), s.path, s.sheet)
+		log.Printf("📊 Loaded %d employees from %s → '%s'", len(list), s.path, s.sheet)
 	}
 	return nil
 }
 
-// snapshot — বর্তমান তালিকা দেয়; Excel পরিবর্তন হলে আগে রিলোড করে
+// snapshot returns the current list, reloading it first when the workbook changes.
 func (s *EmployeeStore) snapshot() []Employee {
 	if info, err := os.Stat(s.path); err == nil {
 		s.mu.RLock()
@@ -74,17 +74,17 @@ func (s *EmployeeStore) snapshot() []Employee {
 		s.mu.RUnlock()
 		if changed {
 			if err := s.reload(); err != nil {
-				log.Printf("⚠️ Excel আবার পড়া যায়নি, আগের তালিকাই চলছে: %v", err)
+				log.Printf("⚠️ Could not reload the Excel workbook; continuing with the previous list: %v", err)
 			}
 		}
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.list // reload পুরো slice বদলায়, তাই পড়া নিরাপদ
+	return s.list // Reload replaces the full slice, so this read is safe.
 }
 
-// Search — নাম (বা Employee ID) দিয়ে partial + case-insensitive খোঁজ।
-// যাদের নাম কোয়েরি দিয়ে শুরু, তারা আগে আসে।
+// Search performs a partial, case-insensitive lookup by name or employee ID.
+// Names that start with the query are ranked first.
 func (s *EmployeeStore) Search(query string, limit int) []Employee {
 	q := normalizeEmployeeSearchQuery(query)
 	result := []Employee{}
@@ -158,9 +158,9 @@ func digitsOnly(value string) string {
 	}, value)
 }
 
-// Resolve — টিকিট বানানোর আগে নির্দিষ্ট employee খুঁজে বের করে।
-// employeeID দিলে সেটা দিয়েই নিখুঁতভাবে মেলায় (একই নামে একাধিক জন থাকলে কাজে লাগে)।
-// না দিলে: আগে হুবহু নাম, না পেলে partial match।
+// Resolve finds the intended employee before creating a ticket.
+// When employeeID is provided, it is matched exactly, which disambiguates duplicate names.
+// Otherwise, an exact name match is preferred before trying a partial match.
 func (s *EmployeeStore) Resolve(name, employeeID string) []Employee {
 	list := s.snapshot()
 
@@ -192,7 +192,7 @@ func (s *EmployeeStore) Resolve(name, employeeID string) []Employee {
 	return partial
 }
 
-// কলামের হেডার যেকোনো ক্রমে থাকতে পারে — নাম দেখে কলাম চেনা হয়
+// Column headers can appear in any order; columns are identified by their names.
 var headerAliases = map[string][]string{
 	"name":   {"name", "employee name", "name (as per nid)"},
 	"id":     {"hr id", "employeeid", "employee id", "emp id"},
@@ -205,8 +205,8 @@ var headerAliases = map[string][]string{
 
 func normalizeHeader(h string) string { return strings.ToLower(cleanSpace(h)) }
 
-// findHeaderRow — প্রথম ১৫ সারির মধ্যে যে সারিতে Name আর HR ID দুটোই আছে, সেটাই header
-// (Master File-এ উপরে "The Daily Star" / "Employee List" টাইটেল সারি থাকে)
+// findHeaderRow uses the first of the top 15 rows containing both Name and HR ID.
+// The Master File worksheet may have title rows such as "The Daily Star" or "Employee List" above it.
 func findHeaderRow(rows [][]string) (int, map[string]int, error) {
 	for i := 0; i < len(rows) && i < 15; i++ {
 		byHeader := map[string]int{}
@@ -232,10 +232,10 @@ func findHeaderRow(rows [][]string) (int, map[string]int, error) {
 			return i, cols, nil
 		}
 	}
-	return 0, nil, errors.New("header সারি পাওয়া যায়নি — 'Name' আর 'HR ID' কলাম লাগবে")
+	return 0, nil, errors.New("header row not found; the sheet must contain 'Name' and 'HR ID' columns")
 }
 
-// findSheet — নাম মিলিয়ে শিট খোঁজে (বড়/ছোট হাতের অক্ষর ও আগে-পরের স্পেস উপেক্ষা করে)
+// findSheet locates a worksheet by name, ignoring case and surrounding whitespace.
 func findSheet(f *excelize.File, want string) (string, error) {
 	sheets := f.GetSheetList()
 	for _, name := range sheets {
@@ -243,15 +243,15 @@ func findSheet(f *excelize.File, want string) (string, error) {
 			return name, nil
 		}
 	}
-	return "", fmt.Errorf("'%s' শিট পাওয়া যায়নি — ফাইলে আছে: %s", want, strings.Join(sheets, ", "))
+	return "", fmt.Errorf("worksheet '%s' not found; available worksheets: %s", want, strings.Join(sheets, ", "))
 }
 
-// readEmployees — শুধু নির্দিষ্ট শিট (ডিফল্ট "Master File") পড়ে। বাকি শিট উপেক্ষা করা হয়।
-// ফেরত দেয়: employee তালিকা, কতজন In-Active বাদ গেছে
+// readEmployees reads only the requested worksheet ("Master File" by default) and ignores others.
+// It returns the employee list and the number of inactive employees skipped.
 func readEmployees(path, sheet string, includeInactive bool) ([]Employee, int, error) {
 	f, err := excelize.OpenFile(path)
 	if err != nil {
-		return nil, 0, fmt.Errorf("Excel খোলা যায়নি: %w", err)
+		return nil, 0, fmt.Errorf("could not open Excel workbook: %w", err)
 	}
 	defer f.Close()
 
@@ -261,11 +261,11 @@ func readEmployees(path, sheet string, includeInactive bool) ([]Employee, int, e
 	}
 	rows, err := f.GetRows(sheetName)
 	if err != nil {
-		return nil, 0, fmt.Errorf("শিট পড়া যায়নি: %w", err)
+		return nil, 0, fmt.Errorf("could not read worksheet: %w", err)
 	}
 	headerIdx, cols, err := findHeaderRow(rows)
 	if err != nil {
-		return nil, 0, fmt.Errorf("'%s' শিট: %w", sheetName, err)
+		return nil, 0, fmt.Errorf("worksheet '%s': %w", sheetName, err)
 	}
 
 	list := make([]Employee, 0, len(rows))
@@ -280,7 +280,7 @@ func readEmployees(path, sheet string, includeInactive bool) ([]Employee, int, e
 		}
 		name := cleanSpace(get("name"))
 		if name == "" {
-			continue // খালি সারি বাদ
+			continue // Skip empty rows.
 		}
 		if !includeInactive && isInactive(get("status")) {
 			skipped++
@@ -290,7 +290,7 @@ func readEmployees(path, sheet string, includeInactive bool) ([]Employee, int, e
 			Name:       name,
 			EmployeeID: cleanSpace(get("id")),
 			Department: cleanSpace(get("dept")),
-			Email:      firstEmail(get("email")), // শুধু অফিসিয়াল DS Mail; Personal Email কখনো নয়
+			Email:      firstEmail(get("email")), // Use only official DS Mail; never fall back to Personal Email.
 			Phone:      normalizePhone(get("phone")),
 		})
 	}
@@ -303,7 +303,7 @@ func isInactive(status string) bool {
 	return strings.HasPrefix(s, "inactive")
 }
 
-// Excel সেলে অদৃশ্য ক্যারেক্টার (LRM, zero-width space, BOM) থাকে — সেগুলো বাদ
+// Excel cells can contain invisible characters (LRM, zero-width space, or BOM); remove them.
 var invisibleChars = strings.NewReplacer("\u200e", "", "\u200f", "", "\u200b", "", "\ufeff", "", "\u00a0", " ")
 
 func cleanSpace(s string) string {
@@ -313,7 +313,7 @@ func normalize(s string) string { return strings.ToLower(cleanSpace(s)) }
 
 var emailRe = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
 
-// firstEmail — প্রথম বৈধ ইমেইল নেয়; "-", "0", শেষে ";" ইত্যাদি বাদ দেয়
+// firstEmail returns the first valid email, ignoring placeholders such as "-", "0", or a trailing semicolon.
 func firstEmail(values ...string) string {
 	for _, v := range values {
 		if m := emailRe.FindString(v); m != "" {
@@ -328,8 +328,8 @@ var (
 	bdMobile        = regexp.MustCompile(`^01[3-9]\d{8}$`)
 )
 
-// normalizePhone — একাধিক নম্বর থাকলে প্রথম বৈধ মোবাইল নেয়, ড্যাশ/স্পেস বাদ দেয়,
-// Excel সংখ্যা ধরে নেওয়ায় হারানো শুরুর 0 ফিরিয়ে আনে, +880 → 0
+// normalizePhone selects the first valid mobile number, removes dashes and spaces,
+// restores a leading 0 lost when Excel treats the value as a number, and converts +880 to 0.
 func normalizePhone(raw string) string {
 	fallback := ""
 	for _, part := range phoneSeparators.Split(raw, -1) {
@@ -348,22 +348,22 @@ func normalizePhone(raw string) string {
 		if bdMobile.MatchString(digits) {
 			return digits
 		}
-		if fallback == "" && len(digits) >= 6 { // ল্যান্ডলাইন ইত্যাদি
+		if fallback == "" && len(digits) >= 6 { // Landlines and other numbers.
 			fallback = digits
 		}
 	}
 	return fallback
 }
 
-// writeSampleExcel — স্যাম্পল ডেটাসহ employees.xlsx বানায় (go run . -sample-excel)
+// writeSampleExcel creates an employees.xlsx workbook with sample data (go run . -sample-excel).
 func writeSampleExcel(path string) error {
 	if _, err := os.Stat(path); err == nil {
-		return fmt.Errorf("%s আগে থেকেই আছে — মুছে তারপর আবার চালান", path)
+		return fmt.Errorf("%s already exists; remove it before running this command again", path)
 	}
 	f := excelize.NewFile()
 	defer f.Close()
 
-	// আসল ফাইলের মতোই: "Master File" শিট, একই কলামের নাম
+	// Match the real workbook's worksheet name and column headers.
 	const sheet = "Master File"
 	if err := f.SetSheetName("Sheet1", sheet); err != nil {
 		return err
@@ -375,11 +375,11 @@ func writeSampleExcel(path string) error {
 		{"Active", "1003", "Fatema Begum", "Accountant", "Finance", "01544444444", "fatema@company.com", ""},
 		{"Active", "1010", "Hasan Ali", "Officer", "Finance", "01366666666", "hasan.ali@company.com", ""},
 		{"Active", "1011", "Hasan Ali", "Officer", "Sales", "01477777777", "-", "hasan.ali@gmail.com"},
-		{"Active", "1020", "সাকিব হাসান", "Reporter", "Reporting", "01788888888", "sakib@company.com", ""},
+		{"Active", "1020", "Sakib Hasan", "Reporter", "Reporting", "01788888888", "sakib@company.com", ""},
 		{"In-Active", "1030", "Rahim Mia", "Officer", "HR & Admin", "01933333333", "rahim.mia@company.com", ""},
 	}
 
-	textStyle, err := f.NewStyle(&excelize.Style{NumFmt: 49}) // 49 = "@" (Text), ফোনের শুরুর 0 থাকবে
+	textStyle, err := f.NewStyle(&excelize.Style{NumFmt: 49}) // 49 = "@" (Text), preserving the phone's leading 0.
 	if err != nil {
 		return err
 	}

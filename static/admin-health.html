@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="/experience.css">
   <link rel="stylesheet" href="/workspace-design.css?v=20261204-production-qa">
   <link rel="stylesheet" href="/ui-refinements.css?v=20261204-production-qa">
-  <script src="/theme.js?v=20261217-password-log1" defer></script>
+  <script src="/theme.js?v=20261223-uxfinal1" defer></script>
   <link rel="stylesheet" href="/premium-palette.css?v=20261204-signature2" />
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-900">
@@ -41,7 +41,7 @@
     (() => {
       const $ = (id) => document.getElementById(id);
       const labels = { healthy: 'Healthy', attention: 'Needs attention', connected: 'Connected', unavailable: 'Unavailable', configured: 'Configured', not_configured: 'Not configured', ok: 'Current', stale: 'Overdue', incomplete: 'Incomplete', missing: 'Missing', optional: 'Optional', never_completed: 'No backup yet' };
-      const dateTime = (value) => value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '';
+      const dateTime = (value) => value ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' }).format(new Date(value)) : '';
       async function loadHealth() {
         $('healthRefresh').disabled = true;
         $('healthError').classList.add('hidden');
@@ -56,7 +56,7 @@
           const localBackup = data.backup?.last_success_at ? `Local copy: ${dateTime(data.backup.last_success_at)}` : (data.backup?.message || '');
           const offsiteBackup = offsite ? `Offsite: ${labels[offsite.status] || offsite.status}${offsite.last_success_at ? ` · ${dateTime(offsite.last_success_at)}` : ''}` : '';
           $('healthBackupDetail').textContent = [localBackup, offsiteBackup].filter(Boolean).join(' · ');
-          $('healthEmployees').textContent = new Intl.NumberFormat().format(data.employee_directory?.records || 0) + ' records';
+          $('healthEmployees').textContent = new Intl.NumberFormat('en').format(data.employee_directory?.records || 0) + ' records';
           $('healthEmail').textContent = labels[data.email?.status] || data.email?.status || 'Unknown';
           const directory = data.employee_directory || {};
           $('healthEmployeeDetail').textContent = `${directory.status === 'ready' ? 'Workbook current' : 'Using last loaded list; workbook refresh failed'}${directory.last_loaded_at ? ` · Loaded ${dateTime(directory.last_loaded_at)}` : ''}${directory.inactive_skipped ? ` · ${directory.inactive_skipped} inactive skipped` : ''}`;

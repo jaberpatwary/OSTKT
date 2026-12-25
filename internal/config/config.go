@@ -33,6 +33,12 @@ type Config struct {
 	SMTPPassword          string
 	SMTPFrom              string
 	SMTPFromName          string
+	MailIMAPHost          string
+	MailIMAPPort          int
+	MailIMAPUsername      string
+	MailIMAPPassword      string
+	MailIMAPFolder        string
+	MailPollInterval      time.Duration
 	GroqAPIKey            string
 	GroqModel             string
 	AttachmentDir         string
@@ -55,13 +61,26 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	mailIMAPPort, err := strconv.Atoi(value("MAIL_IMAP_PORT", "993"))
+	if err != nil {
+		return Config{}, fmt.Errorf("MAIL_IMAP_PORT must be an integer")
+	}
+	mailPollInterval, err := time.ParseDuration(value("MAIL_POLL_INTERVAL", "1m"))
+	if err != nil {
+		return Config{}, fmt.Errorf("MAIL_POLL_INTERVAL must be a Go duration such as 1m")
+	}
 	backupIntervalSeconds, err := strconv.Atoi(value("BACKUP_INTERVAL_SECONDS", "86400"))
 	if err != nil || backupIntervalSeconds < 60 {
 		return Config{}, fmt.Errorf("BACKUP_INTERVAL_SECONDS must be an integer of at least 60")
 	}
+	appBaseURL := value("APP_BASE_URL", "http://localhost:18080")
+	secureCookieDefault := strings.EqualFold(value("APP_ENV", "development"), "production")
+	if parsed, parseErr := url.Parse(appBaseURL); parseErr == nil && strings.EqualFold(parsed.Scheme, "https") {
+		secureCookieDefault = true
+	}
 	cfg := Config{
 		Port:                  value("PORT", "8080"),
-		AppBaseURL:            value("APP_BASE_URL", "http://localhost:18080"),
+		AppBaseURL:            appBaseURL,
 		DatabaseURL:           value("DATABASE_URL", ""),
 		SQLitePath:            value("SQLITE_PATH", "tickets.db"),
 		ExcelPath:             value("EXCEL_PATH", "employees.xlsx"),
@@ -79,13 +98,19 @@ func Load() (Config, error) {
 		SMTPPassword:          value("SMTP_PASS", ""),
 		SMTPFrom:              value("SMTP_FROM", value("SMTP_USER", "")),
 		SMTPFromName:          value("SMTP_FROM_NAME", "Auto Ticket System"),
+		MailIMAPHost:          value("MAIL_IMAP_HOST", ""),
+		MailIMAPPort:          mailIMAPPort,
+		MailIMAPUsername:      value("MAIL_IMAP_USER", ""),
+		MailIMAPPassword:      value("MAIL_IMAP_PASSWORD", ""),
+		MailIMAPFolder:        value("MAIL_IMAP_FOLDER", "INBOX"),
+		MailPollInterval:      mailPollInterval,
 		GroqAPIKey:            value("GROQ_API_KEY", ""),
 		GroqModel:             value("GROQ_MODEL", "openai/gpt-oss-20b"),
 		AttachmentDir:         value("ATTACHMENT_DIR", "attachments"),
 		BackupDir:             value("BACKUP_DIR", ""),
 		BackupInterval:        time.Duration(backupIntervalSeconds) * time.Second,
 		OffsiteBackupRequired: strings.EqualFold(value("OFFSITE_BACKUP_REQUIRED", "false"), "true"),
-		SessionCookieSecure:   strings.EqualFold(value("SESSION_COOKIE_SECURE", "false"), "true"),
+		SessionCookieSecure:   strings.EqualFold(value("SESSION_COOKIE_SECURE", strconv.FormatBool(secureCookieDefault)), "true"),
 		MFAEncryptionKey:      value("MFA_ENCRYPTION_KEY", ""),
 		EmailWebhookSecret:    value("EMAIL_WEBHOOK_SECRET", ""),
 		SLABusinessHours:      strings.EqualFold(value("SLA_BUSINESS_HOURS", "false"), "true"),
@@ -93,6 +118,16 @@ func Load() (Config, error) {
 		SLABusinessEnd:        value("SLA_BUSINESS_END", "17:00"),
 		SLABusinessDays:       value("SLA_BUSINESS_DAYS", "Mon,Tue,Wed,Thu,Fri"),
 		SLAHolidays:           value("SLA_HOLIDAYS", ""),
+	}
+	mailFieldsSet := cfg.MailIMAPHost != "" || cfg.MailIMAPUsername != "" || cfg.MailIMAPPassword != ""
+	if mailFieldsSet && (cfg.MailIMAPHost == "" || cfg.MailIMAPUsername == "" || cfg.MailIMAPPassword == "") {
+		return Config{}, fmt.Errorf("MAIL_IMAP_HOST, MAIL_IMAP_USER, and MAIL_IMAP_PASSWORD must all be set to enable email-to-task")
+	}
+	if cfg.MailIMAPPort < 1 || cfg.MailIMAPPort > 65535 {
+		return Config{}, fmt.Errorf("MAIL_IMAP_PORT must be between 1 and 65535")
+	}
+	if cfg.MailPollInterval < 15*time.Second || cfg.MailPollInterval > 24*time.Hour {
+		return Config{}, fmt.Errorf("MAIL_POLL_INTERVAL must be between 15s and 24h")
 	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
@@ -114,11 +149,16 @@ func (cfg Config) Validate() error {
 	if !strings.EqualFold(cfg.GinMode, "release") {
 		return fmt.Errorf("GIN_MODE must be release in production")
 	}
-	if cfg.AppUser == "" || len([]byte(cfg.AppPassword)) < 16 || strings.EqualFold(cfg.AppPassword, cfg.AppUser) {
-		return fmt.Errorf("production bootstrap credentials require a username and a password of at least 16 bytes that differs from the username")
+	if (cfg.AppUser == "") != (cfg.AppPassword == "") {
+		return fmt.Errorf("APP_USER and APP_PASS must either both be set for the first administrator or both be omitted")
 	}
-	if strings.EqualFold(cfg.AppPassword, "admin") || strings.EqualFold(cfg.AppPassword, "password") || strings.EqualFold(cfg.AppPassword, "changeme") || strings.EqualFold(cfg.AppPassword, "admin123") || strings.EqualFold(cfg.AppPassword, "password123") {
-		return fmt.Errorf("production bootstrap password is a commonly used default")
+	if cfg.AppUser != "" {
+		if len([]byte(cfg.AppPassword)) < 16 || strings.EqualFold(cfg.AppPassword, cfg.AppUser) {
+			return fmt.Errorf("production bootstrap credentials require a password of at least 16 bytes that differs from the username")
+		}
+		if strings.EqualFold(cfg.AppPassword, "admin") || strings.EqualFold(cfg.AppPassword, "password") || strings.EqualFold(cfg.AppPassword, "changeme") || strings.EqualFold(cfg.AppPassword, "admin123") || strings.EqualFold(cfg.AppPassword, "password123") {
+			return fmt.Errorf("production bootstrap password is a commonly used default")
+		}
 	}
 	if !cfg.SessionCookieSecure {
 		return fmt.Errorf("SESSION_COOKIE_SECURE must be true in production")

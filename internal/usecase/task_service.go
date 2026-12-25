@@ -12,7 +12,7 @@ import (
 const (
 	MaxTaskLimit        = 10000
 	DefaultTaskCreator  = "Md. Tanvir Ahamed Sarkar"
-	DefaultTaskAssignee = "IT Team"
+	DefaultTaskAssignee = "Unassigned"
 )
 
 var (
@@ -56,6 +56,42 @@ func NewTaskService(repository domain.TaskRepository) *TaskService {
 }
 
 func (s *TaskService) Create(ctx context.Context, input CreateTaskInput) (domain.Task, error) {
+	task, err := buildTask(input)
+	if err != nil {
+		return domain.Task{}, err
+	}
+	if err := s.repository.Create(ctx, &task); err != nil {
+		return domain.Task{}, err
+	}
+	return task, nil
+}
+
+type emailTaskRepository interface {
+	CreateFromEmail(ctx context.Context, task *domain.Task, messageID string) (bool, error)
+}
+
+// CreateFromEmail creates one pending task per stable email message ID.
+func (s *TaskService) CreateFromEmail(ctx context.Context, input CreateTaskInput, messageID string) (domain.Task, bool, error) {
+	task, err := buildTask(input)
+	if err != nil {
+		return domain.Task{}, false, err
+	}
+	messageID = strings.TrimSpace(messageID)
+	if messageID == "" {
+		return domain.Task{}, false, errors.New("email message ID is required")
+	}
+	repository, ok := s.repository.(emailTaskRepository)
+	if !ok {
+		return domain.Task{}, false, errors.New("task repository does not support email idempotency")
+	}
+	created, err := repository.CreateFromEmail(ctx, &task, messageID)
+	if err != nil {
+		return domain.Task{}, false, err
+	}
+	return task, created, nil
+}
+
+func buildTask(input CreateTaskInput) (domain.Task, error) {
 	title := strings.TrimSpace(input.Title)
 	if title == "" {
 		return domain.Task{}, ErrTaskTitleRequired
@@ -90,9 +126,6 @@ func (s *TaskService) Create(ctx context.Context, input CreateTaskInput) (domain
 		return domain.Task{}, ErrTaskInvalidDueDate
 	}
 	task := domain.Task{Title: title, Description: description, CreatedBy: createdBy, AssignedTo: assignee, Priority: priority, DueDate: dueDate, Status: domain.StatusPending}
-	if err := s.repository.Create(ctx, &task); err != nil {
-		return domain.Task{}, err
-	}
 	return task, nil
 }
 

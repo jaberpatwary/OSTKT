@@ -103,7 +103,7 @@
       const actor = document.createElement('span'); actor.className = 'work-activity-actor'; actor.textContent = item.actor_name || 'Team member';
       const actorRole = document.createElement('span'); actorRole.className = 'work-activity-role'; actorRole.textContent = item.actor_role || 'staff';
       const role = document.createElement('span'); role.className = 'work-activity-kind'; role.textContent = item.kind === 'comment' ? 'Work note' : (item.kind || 'Update').replaceAll('_', ' ');
-      const date = document.createElement('time'); date.textContent = item.created_at ? new Date(item.created_at).toLocaleString() : '';
+      const date = document.createElement('time'); date.textContent = item.created_at ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' }).format(new Date(item.created_at)) : '';
       meta.append(actor, actorRole, role, date);
       const body = document.createElement('p'); body.className = 'work-activity-message'; body.textContent = item.message || '';
       entry.append(meta, body); list.append(entry);

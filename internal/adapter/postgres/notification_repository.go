@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -77,6 +78,13 @@ func (r *NotificationRepository) ListForUser(ctx context.Context, userID uint, u
 	if limit <= 0 || limit > 100 {
 		limit = 30
 	}
+	if r.db.Dialector.Name() == "sqlite" {
+		records, err := r.sqliteNotificationsForUser(ctx, userID, unreadOnly, limit)
+		if err != nil {
+			return nil, err
+		}
+		return r.notificationViews(ctx, records), nil
+	}
 	query := r.db.WithContext(ctx).Model(&notificationRecord{}).Where("user_id = ?", userID)
 	query = onlyAssignedWorkNotifications(query, userID)
 	query = latestNotificationPerWorkItem(query)
@@ -89,6 +97,10 @@ func (r *NotificationRepository) ListForUser(ctx context.Context, userID uint, u
 	if err := query.Order("created_at DESC, id DESC").Limit(limit).Find(&records).Error; err != nil {
 		return nil, err
 	}
+	return r.notificationViews(ctx, records), nil
+}
+
+func (r *NotificationRepository) notificationViews(ctx context.Context, records []notificationRecord) []domain.Notification {
 	notifications := make([]domain.Notification, 0, len(records))
 	for _, record := range records {
 		notification := record.toDomain()
@@ -116,15 +128,145 @@ func (r *NotificationRepository) ListForUser(ctx context.Context, userID uint, u
 		}
 		notifications = append(notifications, notification)
 	}
-	return notifications, nil
+	return notifications
 }
 
 func (r *NotificationRepository) CountUnread(ctx context.Context, userID uint) (int64, error) {
+	if r.db.Dialector.Name() == "sqlite" {
+		records, err := r.sqliteNotificationsForUser(ctx, userID, true, 0)
+		return int64(len(records)), err
+	}
 	var count int64
 	query := r.db.WithContext(ctx).Model(&notificationRecord{}).Where("user_id = ? AND (read_at IS NULL OR event_key LIKE 'ticket:%' OR event_key LIKE 'task:%')", userID)
 	query = onlyAssignedWorkNotifications(query, userID)
 	err := latestNotificationPerWorkItem(query).Count(&count).Error
 	return count, err
+}
+
+// SQLite is supported for local development, but its SQL dialect does not
+// implement the PostgreSQL-only regex and split_part expressions below. Keep
+// the same visibility rules in Go so notifications behave the same on either
+// database.
+func (r *NotificationRepository) sqliteNotificationsForUser(ctx context.Context, userID uint, unreadOnly bool, limit int) ([]notificationRecord, error) {
+	var user userRecord
+	if err := r.db.WithContext(ctx).First(&user, userID).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return []notificationRecord{}, nil
+		}
+		return nil, err
+	}
+	if !user.Active {
+		return []notificationRecord{}, nil
+	}
+	var records []notificationRecord
+	if err := r.db.WithContext(ctx).Where("user_id = ?", userID).Order("created_at DESC, id DESC").Find(&records).Error; err != nil {
+		return nil, err
+	}
+
+	visible := make([]notificationRecord, 0, len(records))
+	seenWork := make(map[string]struct{})
+	for _, record := range records {
+		parts := strings.SplitN(record.EventKey, ":", 3)
+		isWork := len(parts) >= 2 && (parts[0] == "ticket" || parts[0] == "task")
+		if unreadOnly && record.ReadAt != nil && !isWork {
+			continue
+		}
+		if len(parts) >= 2 {
+			switch parts[0] {
+			case "ticket":
+				id, err := strconv.ParseUint(parts[1], 10, 64)
+				if err != nil || id == 0 {
+					continue
+				}
+				var ticket ticketRecord
+				lookupErr := r.db.WithContext(ctx).First(&ticket, id).Error
+				if lookupErr != nil && !errors.Is(lookupErr, gorm.ErrRecordNotFound) {
+					return nil, lookupErr
+				}
+				if lookupErr != nil || !isOpenWorkStatus(ticket.Status) || !sameAssignedUser(ticket.AssignedTo, user) {
+					continue
+				}
+			case "task":
+				id, err := strconv.ParseUint(parts[1], 10, 64)
+				if err != nil || id == 0 {
+					continue
+				}
+				var task taskRecord
+				lookupErr := r.db.WithContext(ctx).First(&task, id).Error
+				if lookupErr != nil && !errors.Is(lookupErr, gorm.ErrRecordNotFound) {
+					return nil, lookupErr
+				}
+				if lookupErr != nil || !isOpenWorkStatus(task.Status) || !sameAssignedUser(task.AssignedTo, user) {
+					continue
+				}
+			case "inventory":
+				if record.Kind != "inventory_laptop_receipt" {
+					continue
+				}
+				id, err := strconv.ParseUint(parts[1], 10, 64)
+				if err != nil || id == 0 {
+					continue
+				}
+				var issue inventoryIssueRecord
+				lookupErr := r.db.WithContext(ctx).First(&issue, id).Error
+				if lookupErr != nil && !errors.Is(lookupErr, gorm.ErrRecordNotFound) {
+					return nil, lookupErr
+				}
+				if lookupErr != nil || !openLaptopReceipt(issue) || !sameLaptopRecipient(issue, user) {
+					continue
+				}
+			}
+		}
+
+		if isWork {
+			key := parts[0] + ":" + parts[1]
+			if _, exists := seenWork[key]; exists {
+				continue
+			}
+			seenWork[key] = struct{}{}
+		}
+		visible = append(visible, record)
+		if limit > 0 && len(visible) >= limit {
+			break
+		}
+	}
+	return visible, nil
+}
+
+func isOpenWorkStatus(status string) bool {
+	status = strings.ToLower(strings.TrimSpace(status))
+	return status == "pending" || status == "in_progress"
+}
+
+func sameAssignedUser(assignedTo string, user userRecord) bool {
+	assigned := normalizeNotificationName(assignedTo)
+	return assigned != "" && (assigned == normalizeNotificationName(user.DisplayName) || assigned == normalizeNotificationName(user.Username))
+}
+
+func normalizeNotificationName(value string) string {
+	return strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(value)), " "))
+}
+
+func openLaptopReceipt(issue inventoryIssueRecord) bool {
+	return issue.Category == "laptop" &&
+		(issue.AssignmentType == "temporary" || issue.AssignmentType == "permanent") &&
+		(issue.Status == "issued" || issue.Status == "partially_returned") &&
+		issue.ReturnedQuantity < issue.Quantity && issue.RecipientReceivedAt == nil
+}
+
+func sameLaptopRecipient(issue inventoryIssueRecord, user userRecord) bool {
+	compact := func(value string) string {
+		return strings.Map(func(char rune) rune {
+			if unicode.IsLetter(char) || unicode.IsNumber(char) {
+				return unicode.ToLower(char)
+			}
+			return -1
+		}, value)
+	}
+	name := compact(issue.EmployeeName)
+	username := compact(user.Username)
+	return name != "" && (name == compact(user.DisplayName) || name == username) ||
+		compact(issue.EmployeeID) != "" && compact(issue.EmployeeID) == username
 }
 
 // onlyAssignedWorkNotifications also hides legacy copies that were previously
